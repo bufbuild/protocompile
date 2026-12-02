@@ -1,0 +1,73 @@
+error: message field type cannot start with `message`
+  --> testdata/parser/field/keywords_editions.proto:7:5
+   |
+ 7 |     message.X a = 1;
+   |     ^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `option`
+  --> testdata/parser/field/keywords_editions.proto:8:5
+   |
+ 8 |     option.X b = 2;
+   |     ^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `reserved`
+  --> testdata/parser/field/keywords_editions.proto:9:5
+   |
+ 9 |     reserved.X c = 3;
+   |     ^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `extensions`
+  --> testdata/parser/field/keywords_editions.proto:10:5
+   |
+10 |     extensions.X d = 4;
+   |     ^^^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: unexpected `optional`
+  --> testdata/parser/field/keywords_editions.proto:11:5
+   |
+11 |     optional.X e = 5;
+   |     ^^^^^^^^ expected type name or `repeated`
+   |
+  help: delete it
+   |
+11 | -     optional.X e = 5;
+11 | +     .X e = 5;
+   |
+   |
+   = help: in editions mode, the presence behavior of a singular field is
+           controlled with `[feature.field_presence = ...]`, with the default
+           being equivalent to a proto2 `optional` field
+   = help: see <https://protobuf.com/docs/language-spec#field-presence>
+
+error: `group` cannot be used as a type name
+  --> testdata/parser/field/keywords_editions.proto:12:5
+   |
+12 |     group.X f = 6;
+   |     ^^^^^
+   = help: use a fully-qualified type name, such as `.group`, to refer to a type
+           named `group`
+
+error: message field type cannot start with `optional`
+  --> testdata/parser/field/keywords_editions.proto:13:5
+   |
+13 |     optional f2 = 7;
+   |     ^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: enum value cannot be named `reserved`
+  --> testdata/parser/field/keywords_editions.proto:32:5
+   |
+32 |     reserved = 1;
+   |     ^^^^^^^^
+
+error: enum value cannot be named `option`
+  --> testdata/parser/field/keywords_editions.proto:33:5
+   |
+33 |     option = 2;
+   |     ^^^^^^
+
+encountered 9 errors

@@ -1,0 +1,37 @@
+syntax = "proto2";
+
+package test;
+
+message M {
+    optional group G = 1 {
+        // Rejected: group bodies follow message body rules.
+        reserved.X a = 2;
+        extensions.X b = 3;
+        oneof.X c = 4;
+        enum.X d = 5;
+        extend.X e = 6;
+        optional.X f = 7;
+
+        // Accepted.
+        optional reserved.X g = 8;
+        optional .extensions.X h = 9;
+    }
+
+    oneof o {
+        group H = 10 {
+            message.X a = 11;
+            optional message.X b = 12;
+            oneof p {
+                option.X c = 13;
+                message.X d = 14;
+            }
+        }
+    }
+}
+
+extend M {
+    optional group J = 100 {
+        message.X a = 1;
+        optional message.X b = 2;
+    }
+}

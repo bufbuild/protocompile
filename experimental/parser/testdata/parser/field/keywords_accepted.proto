@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package test;
+
+message M {
+    // Keywords that do not start a statement in a message body may begin a
+    // type name.
+    returns a = 1;
+    stream b = 2;
+    to c = 3;
+    max d = 4;
+    weak e = 5;
+    public f = 6;
+    inf g = 7;
+    syntax h = 8;
+    service i = 9;
+    rpc j = 10;
+    import k = 11;
+    package l = 12;
+    edition m = 13;
+
+    // Keywords after the first component are ordinary names.
+    optional test.group n = 14;
+    optional test.option o = 15;
+    optional test.message p = 16;
+    optional test.reserved q = 17;
+
+    // Keywords after a label are type names.
+    optional message r = 18;
+    optional enum s = 19;
+    optional oneof t = 20;
+    optional extend u = 21;
+    optional option v = 22;
+    optional reserved w = 23;
+    optional extensions x = 24;
+}
+
+service S {
+    rpc A(message.X) returns (option.X);
+    rpc B(stream message.X) returns (stream reserved.X);
+}

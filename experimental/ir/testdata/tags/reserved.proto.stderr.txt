@@ -151,10 +151,10 @@ error: `max` outside of range end
 error: use of reserved enum value name
   --> testdata/tags/reserved.proto:31:5
    |
-31 |     reserved = 100;
+31 |     RESERVED = 100;
    |     ^^^^^^^^
-32 |     reserved "reserved", "unused";
-   |              ---------- `reserved` reserved here
+32 |     reserved "RESERVED", "unused";
+   |              ---------- `RESERVED` reserved here
 
 error: use of reserved enum value `100`
   --> testdata/tags/reserved.proto:31:16
@@ -163,7 +163,7 @@ error: use of reserved enum value `100`
    |                 -------- enum value reserved here
 29 |     reserved max to max;
 30 |
-31 |     reserved = 100;
+31 |     RESERVED = 100;
    |                ^^^ used here
 
 error: use of reserved enum value `0`
