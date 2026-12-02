@@ -17,6 +17,7 @@ package decimal
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"strconv"
 	"testing"
 
@@ -932,6 +933,9 @@ func TestIsFloat(t *testing.T) {
 		{in: "1.5", want: true},
 		{in: "1e-100", want: false},
 		{in: "10000e-6", want: false},
+		{in: "8470329472543003390683225006796419620513916015625e-70", want: true}, // 2^-70
+		{in: "1e-2147483646", want: false},
+		{in: "1.5e-2147483600", want: false},
 	}
 
 	for _, tt := range tests {
@@ -1068,6 +1072,26 @@ func TestNonFinite(t *testing.T) {
 	assert.Equal(t, int64(0x7_ffff_ffff_ffff), n.NaN())
 }
 
+func TestFloatNegativeExponent(t *testing.T) {
+	t.Parallel()
+
+	// The mantissa and power of five of each input fit in 64 bits, so the
+	// result should be the input rounded to 64 bits.
+	for _, in := range []string{"0.01", "0.0625", "1e-10", "123e-15"} {
+		t.Run(in, func(t *testing.T) {
+			t.Parallel()
+			z, err := new(Decimal).Parse(in)
+			require.NoError(t, err)
+			want, _, err := big.ParseFloat(in, 10, 64, big.ToNearestEven)
+			require.NoError(t, err)
+
+			got := z.float(nil)
+			assert.Equal(t, uint(64), got.Prec())
+			assert.Equal(t, want.Text('p', 0), got.Text('p', 0))
+		})
+	}
+}
+
 func TestFloat64(t *testing.T) {
 	t.Parallel()
 
@@ -1077,6 +1101,9 @@ func TestFloat64(t *testing.T) {
 		"1e55", "1e-55", "1e87", "2.5e-310",
 		"1e-30", "3.14159265358979e40", "1.1754942e-38",
 		"1e22", "1e-22", "0.1", "9007199254740993e-5",
+		// Mantissas below one, whose exponent is negative before the explicit one.
+		"0.05e2", "0.01e-5", "0.05e0", "0.000123e10", "0x0.01p4", "0x0.008p-3",
+		"0x0.1p0", "0x0.3p0", "0x.1p0", "0x0.0fp8",
 	}
 	// Sweep every power of ten with a few mantissas, to cover each entry of
 	// the power-of-five tables.
