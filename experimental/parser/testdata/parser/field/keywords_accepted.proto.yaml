@@ -1,0 +1,189 @@
+decls:
+- syntax: { kind: KIND_SYNTAX, value.literal.string_value: "proto3" }
+- package.path.components: [{ ident: "test" }]
+- def:
+    kind: KIND_MESSAGE
+    name.components: [{ ident: "M" }]
+    body.decls:
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "a" }]
+        type.path.components: [{ ident: "returns" }]
+        value.literal.int_value: 1
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "b" }]
+        type.path.components: [{ ident: "stream" }]
+        value.literal.int_value: 2
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "c" }]
+        type.path.components: [{ ident: "to" }]
+        value.literal.int_value: 3
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "d" }]
+        type.path.components: [{ ident: "max" }]
+        value.literal.int_value: 4
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "e" }]
+        type.path.components: [{ ident: "weak" }]
+        value.literal.int_value: 5
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "f" }]
+        type.path.components: [{ ident: "public" }]
+        value.literal.int_value: 6
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "g" }]
+        type.path.components: [{ ident: "inf" }]
+        value.literal.int_value: 7
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "h" }]
+        type.path.components: [{ ident: "syntax" }]
+        value.literal.int_value: 8
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "i" }]
+        type.path.components: [{ ident: "service" }]
+        value.literal.int_value: 9
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "j" }]
+        type.path.components: [{ ident: "rpc" }]
+        value.literal.int_value: 10
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "k" }]
+        type.path.components: [{ ident: "import" }]
+        value.literal.int_value: 11
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "l" }]
+        type.path.components: [{ ident: "package" }]
+        value.literal.int_value: 12
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "m" }]
+        type.path.components: [{ ident: "edition" }]
+        value.literal.int_value: 13
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "n" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components:
+          - ident: "test"
+          - { ident: "group", separator: SEPARATOR_DOT }
+        value.literal.int_value: 14
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "o" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components:
+          - ident: "test"
+          - { ident: "option", separator: SEPARATOR_DOT }
+        value.literal.int_value: 15
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "p" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components:
+          - ident: "test"
+          - { ident: "message", separator: SEPARATOR_DOT }
+        value.literal.int_value: 16
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "q" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components:
+          - ident: "test"
+          - { ident: "reserved", separator: SEPARATOR_DOT }
+        value.literal.int_value: 17
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "r" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "message" }]
+        value.literal.int_value: 18
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "s" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "enum" }]
+        value.literal.int_value: 19
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "t" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "oneof" }]
+        value.literal.int_value: 20
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "u" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "extend" }]
+        value.literal.int_value: 21
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "v" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "option" }]
+        value.literal.int_value: 22
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "w" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "reserved" }]
+        value.literal.int_value: 23
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "x" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "extensions" }]
+        value.literal.int_value: 24
+- def:
+    kind: KIND_SERVICE
+    name.components: [{ ident: "S" }]
+    body.decls:
+    - def:
+        kind: KIND_METHOD
+        name.components: [{ ident: "A" }]
+        signature:
+          inputs:
+          - path.components:
+            - ident: "message"
+            - { ident: "X", separator: SEPARATOR_DOT }
+          outputs:
+          - path.components:
+            - ident: "option"
+            - { ident: "X", separator: SEPARATOR_DOT }
+    - def:
+        kind: KIND_METHOD
+        name.components: [{ ident: "B" }]
+        signature:
+          inputs:
+          - prefixed:
+              prefix: PREFIX_STREAM
+              type.path.components:
+              - ident: "message"
+              - { ident: "X", separator: SEPARATOR_DOT }
+          outputs:
+          - prefixed:
+              prefix: PREFIX_STREAM
+              type.path.components:
+              - ident: "reserved"
+              - { ident: "X", separator: SEPARATOR_DOT }

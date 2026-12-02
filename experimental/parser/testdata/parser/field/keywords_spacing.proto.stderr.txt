@@ -1,0 +1,45 @@
+error: message field type cannot start with `message`
+  --> testdata/parser/field/keywords_spacing.proto:8:5
+   |
+ 8 |     message .X a = 1;
+   |     ^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `option`
+  --> testdata/parser/field/keywords_spacing.proto:9:5
+   |
+ 9 |     option . X b = 2;
+   |     ^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `message`
+  --> testdata/parser/field/keywords_spacing.proto:10:5
+   |
+10 |     message/*c*/.X c = 3;
+   |     ^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `reserved`
+  --> testdata/parser/field/keywords_spacing.proto:11:5
+   |
+11 |     reserved
+   |     ^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: `group` cannot be used as a type name
+  --> testdata/parser/field/keywords_spacing.proto:18:9
+   |
+18 |     map<group, int32> h = 8;
+   |         ^^^^^
+   = help: use a fully-qualified type name, such as `.group`, to refer to a type
+           named `group`
+
+error: `group` cannot be used as a type name
+  --> testdata/parser/field/keywords_spacing.proto:19:17
+   |
+19 |     map<string, group.X> i = 9;
+   |                 ^^^^^
+   = help: use a fully-qualified type name, such as `.group`, to refer to a type
+           named `group`
+
+encountered 6 errors
