@@ -309,6 +309,18 @@ func TestLexerErrors(t *testing.T) {
 			input:       `"foobar\U00110000foo"`,
 			expectedErr: "unicode escape is out of range",
 		},
+		"str_unpaired_head_surrogate": {
+			input:       `"foobar\ud83dfoo"`,
+			expectedErr: `unpaired surrogate in unicode escape: \ud83d`,
+		},
+		"str_unpaired_trail_surrogate": {
+			input:       `"foobar\ude00foo"`,
+			expectedErr: `unpaired surrogate in unicode escape: \ude00`,
+		},
+		"str_unpaired_long_surrogate": {
+			input:       `"foobar\U0000d83dfoo"`,
+			expectedErr: `unpaired surrogate in unicode escape: \U0000d83d`,
+		},
 		"str_w_newline": {
 			input:       "'foobar\nbaz'",
 			expectedErr: "encountered end-of-line",
@@ -525,6 +537,17 @@ func TestUTF8(t *testing.T) {
 			data:      "'\xff\x80'",
 			expectVal: "��", // replaces bad encoding bytes w/ replacement char
 			succeeds:  true, // TODO: should be false if enforcing valid UTF8
+		},
+		{
+			// A surrogate pair spelled as two escapes names one code point.
+			data:      `'\ud83d\ude00'`,
+			expectVal: "\U0001f600",
+			succeeds:  true,
+		},
+		{
+			data:      `'\U0000d83d\ude00'`,
+			expectVal: "\U0001f600",
+			succeeds:  true,
 		},
 	}
 	for _, tc := range testCases {

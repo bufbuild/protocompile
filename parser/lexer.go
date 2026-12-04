@@ -23,6 +23,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/bufbuild/protocompile/ast"
@@ -58,6 +59,16 @@ func (rr *runeReader) readRune() (r rune, size int, err error) {
 
 func (rr *runeReader) offset() int {
 	return rr.pos
+}
+
+// save returns the reader's current state, which can be handed back to reset
+// to look ahead in the input and then back up if the lookahead did not match.
+func (rr *runeReader) save() (pos int, err error) {
+	return rr.pos, rr.err
+}
+
+func (rr *runeReader) reset(pos int, err error) {
+	rr.pos, rr.err = pos, err
 }
 
 func (rr *runeReader) unreadRune(sz int) {
@@ -651,7 +662,10 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 					reportErr("invalid unicode escape: %s", "\\u"+codepointStr)
 					continue
 				}
-				buf.WriteRune(rune(i))
+				if !l.writeCodePoint(&buf, rune(i)) {
+					reportErr("unpaired surrogate in unicode escape: %s", "\\u"+codepointStr)
+					continue
+				}
 			case c == 'U':
 				// long unicode escape
 				u := make([]rune, 8)
@@ -681,7 +695,10 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 					reportErr("unicode escape is out of range, must be between 0 and 0x10ffff: %s", "\\U"+codepointStr)
 					continue
 				}
-				buf.WriteRune(rune(i))
+				if !l.writeCodePoint(&buf, rune(i)) {
+					reportErr("unpaired surrogate in unicode escape: %s", "\\U"+codepointStr)
+					continue
+				}
 			case c == 'a':
 				buf.WriteByte('\a')
 			case c == 'b':
@@ -716,6 +733,66 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 		return "", escapeError
 	}
 	return buf.String(), nil
+}
+
+// UTF-16 encodes the code points above the basic multilingual plane as a pair
+// of surrogates, which protoc lets a string literal spell as two \u escapes.
+const (
+	maxHeadSurrogate  = 0xdbff
+	minTrailSurrogate = 0xdc00
+	maxTrailSurrogate = 0xdfff
+)
+
+// writeCodePoint writes the code point named by a \u or \U escape to buf,
+// combining a head surrogate with a trail surrogate escape that follows it
+// into the single code point that pair encodes, like protoc does.
+//
+// It returns false for a surrogate that is not paired that way, since there is
+// no code point for it to name.
+func (l *protoLex) writeCodePoint(buf *bytes.Buffer, r rune) bool {
+	if utf16.IsSurrogate(r) {
+		if r > maxHeadSurrogate {
+			return false
+		}
+		trail, ok := l.readTrailSurrogate()
+		if !ok {
+			return false
+		}
+		r = utf16.DecodeRune(r, trail)
+	}
+	buf.WriteRune(r)
+	return true
+}
+
+// readTrailSurrogate reads a \u escape naming a UTF-16 trail surrogate. The
+// input is left where it was if it does not begin with one.
+func (l *protoLex) readTrailSurrogate() (trail rune, ok bool) {
+	pos, savedErr := l.input.save()
+	defer func() {
+		if !ok {
+			l.input.reset(pos, savedErr)
+		}
+	}()
+
+	for _, want := range []rune{'\\', 'u'} {
+		c, _, err := l.input.readRune()
+		if err != nil || c != want {
+			return 0, false
+		}
+	}
+	u := make([]rune, 4)
+	for i := range u {
+		c, _, err := l.input.readRune()
+		if err != nil {
+			return 0, false
+		}
+		u[i] = c
+	}
+	c, err := strconv.ParseInt(string(u), 16, 32)
+	if err != nil || c < minTrailSurrogate || c > maxTrailSurrogate {
+		return 0, false
+	}
+	return rune(c), true
 }
 
 func (l *protoLex) skipToEndOfLineComment(lval *protoSymType) (hasErr bool) {
