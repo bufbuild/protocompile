@@ -147,6 +147,32 @@ func findAndLink(t *testing.T, filename string, fdset *descriptorpb.FileDescript
 	return nil, nil // make compiler happy
 }
 
+func TestSourceResolverImportPathOutsideRoot(t *testing.T) {
+	t.Parallel()
+	resolver := &SourceResolver{
+		ImportPaths: []string{"root"},
+		Accessor: SourceAccessorFromMap(map[string]string{
+			"root/a.proto": `
+				syntax = "proto3";
+				import "../secret.proto";
+				message A { Secret s = 1; }`,
+			"secret.proto": `
+				syntax = "proto3";
+				message Secret {}`,
+		}),
+	}
+	_, err := (&Compiler{Resolver: resolver}).Compile(t.Context(), "a.proto")
+	require.ErrorContains(t, err, `path "../secret.proto" must be relative and must not refer to a parent directory`)
+
+	for _, path := range []string{"../secret.proto", "x/../../secret.proto", "..", "/secret.proto"} {
+		_, err := resolver.FindFileByPath(path)
+		assert.Error(t, err, path)
+	}
+	res, err := resolver.FindFileByPath("x/../a.proto")
+	require.NoError(t, err)
+	assert.NotNil(t, res.Source)
+}
+
 func TestDataRace(t *testing.T) {
 	t.Parallel()
 	if !internal.IsRace {

@@ -16,6 +16,7 @@ package protocompile
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -115,7 +116,9 @@ func (f CompositeResolver) FindFileByPath(path string) (SearchResult, error) {
 // file system.
 type SourceResolver struct {
 	// Optional list of import paths. If present and not empty, then all
-	// file paths to find are assumed to be relative to one of these paths.
+	// file paths to find are assumed to be relative to one of these paths,
+	// and paths that are absolute or that refer to a parent directory are
+	// rejected.
 	// If nil or empty, all file paths to find are assumed to be relative to
 	// the current working directory.
 	ImportPaths []string
@@ -137,6 +140,11 @@ func (r *SourceResolver) FindFileByPath(path string) (SearchResult, error) {
 			return SearchResult{}, err
 		}
 		return SearchResult{Source: reader}, nil
+	}
+
+	if !filepath.IsLocal(path) {
+		// Like protoc, refuse paths that would escape the import paths.
+		return SearchResult{}, fmt.Errorf("path %q must be relative and must not refer to a parent directory", path)
 	}
 
 	var e error
