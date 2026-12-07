@@ -730,3 +730,48 @@ import "./ok.proto";`
 	}
 	assert.Contains(t, opener.opened, "ok.proto")
 }
+
+func TestLongNumberLiterals(t *testing.T) {
+	t.Parallel()
+
+	// Compiling these would take minutes if it were quadratic in their length.
+	const n = 1 << 22
+	for _, test := range []struct {
+		name, value, order string
+	}{
+		{name: "dec_int", value: strings.Repeat("7", n), order: "1e4194303"},
+		{name: "dec_float", value: strings.Repeat("7", n) + ".5", order: "1e4194303"},
+		{name: "dec_exp", value: strings.Repeat("7", n) + "e-5", order: "1e4194299"},
+		{name: "hex_int", value: "0x" + strings.Repeat("7", n), order: "1e5050444"},
+		{name: "oct_int", value: "0o" + strings.Repeat("7", n), order: "1e3787834"},
+		{name: "legacy_oct_int", value: "0" + strings.Repeat("7", n), order: "1e3787834"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			text := "syntax = \"proto2\"; package test; message M { optional double f = 1 [default = " +
+				test.value + "]; }"
+
+			exec := incremental.New()
+			results, diagnostics, err := incremental.Run(t.Context(), exec, queries.IR{
+				Opener: &source.Openers{
+					source.NewMap(map[string]*source.File{"test.proto": source.NewFile("test.proto", text)}),
+					source.WKTs(),
+				},
+				Session: new(ir.Session),
+				Path:    "test.proto",
+			})
+			require.NoError(t, err)
+			require.NoError(t, results[0].Fatal)
+
+			var found bool
+			for _, d := range diagnostics.Diagnostics {
+				if d.Message() != "floating-point literal rounds to infinity" {
+					continue
+				}
+				found = true
+				assert.Contains(t, fmt.Sprint(d.Notes()), "this value is of order "+test.order+";")
+			}
+			assert.True(t, found)
+		})
+	}
+}

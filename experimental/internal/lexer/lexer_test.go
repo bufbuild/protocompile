@@ -18,12 +18,15 @@ package lexer_test
 import (
 	"bytes"
 	"fmt"
+	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/assert/yaml"
 	"github.com/stretchr/testify/require"
 
@@ -247,6 +250,74 @@ func TestLexer(t *testing.T) {
 // in the form $x{nn}. This is so that the checked-in files are human-readable
 // while potentially containing unprintable characters or invalid bytes.
 var escapePat = regexp.MustCompile(`\$([ux])\{(\w+)\}`)
+
+func TestLongNumbers(t *testing.T) {
+	t.Parallel()
+
+	const n = 1 << 22
+	pow2 := func(bits int) *big.Int {
+		x := new(big.Int).Lsh(big.NewInt(1), uint(bits))
+		return x.Sub(x, big.NewInt(1))
+	}
+	exact, _ := new(big.Int).SetString(strings.Repeat("9", 800), 10)
+
+	hex := strings.Repeat("123456789abcdef", 100)
+	oct := strings.Repeat("1234567", 200)
+	bin := strings.Repeat("1101001", 400)
+	parse := func(digits string, base int) *big.Int {
+		x, _ := new(big.Int).SetString(digits, base)
+		return x
+	}
+
+	tests := []struct {
+		name, in string
+		float    float64
+		int      *big.Int
+	}{
+		{name: "dec_int", in: strings.Repeat("7", n), float: math.Inf(1)},
+		{name: "dec_int_exact", in: "9" + strings.Repeat("_", n) + strings.Repeat("9", 799), float: math.Inf(1), int: exact},
+		{name: "dec_float", in: "0." + strings.Repeat("3", n), float: 1.0 / 3},
+		{name: "dec_exp", in: strings.Repeat("3", n) + "e-" + strconv.Itoa(n), float: 1.0 / 3},
+		{name: "hex_float", in: "0x1." + strings.Repeat("0", n) + "1p0", float: 1},
+		{name: "hex_int", in: "0x" + strings.Repeat("f", n), float: math.Inf(1), int: pow2(4 * n)},
+		{name: "oct_int", in: "0o" + strings.Repeat("7", n), float: math.Inf(1), int: pow2(3 * n)},
+		{name: "legacy_oct_int", in: "0" + strings.Repeat("7", n), float: math.Inf(1), int: pow2(3 * n)},
+		{name: "bin_int", in: "0b" + strings.Repeat("1", n), float: math.Inf(1), int: pow2(n)},
+		{name: "bin_int_sep", in: "0b" + strings.Repeat("1_", n/2) + "1", float: math.Inf(1), int: pow2(n/2 + 1)},
+		{name: "hex_int_order", in: "0x" + hex, float: math.Inf(1), int: parse(hex, 16)},
+		{name: "oct_int_order", in: "0o" + oct, float: math.Inf(1), int: parse(oct, 8)},
+		{name: "bin_int_order", in: "0b" + bin, float: math.Inf(1), int: parse(bin, 2)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			lex := lexer.Lexer{OldStyleOctal: true}
+			r := new(report.Report)
+			stream := lex.Lex(source.NewFile(tt.name, tt.in), r)
+			require.Empty(t, r.Diagnostics)
+
+			var n token.NumberToken
+			for tok := range stream.All() {
+				n = tok.AsNumber()
+				break
+			}
+			require.True(t, n.IsValid())
+
+			float, _ := n.Float()
+			assert.Equal(t, math.Float64bits(tt.float), math.Float64bits(float))
+
+			v, exact := n.Int()
+			assert.Equal(t, uint64(math.MaxUint64), v)
+			assert.False(t, exact)
+			assert.True(t, n.Value().IsInt() || n.IsFloat())
+
+			if tt.int != nil {
+				assert.Zero(t, tt.int.Cmp(n.Value().Int(nil)))
+			}
+		})
+	}
+}
 
 func unescapeTestCase(s string) string {
 	return escapePat.ReplaceAllStringFunc(s, func(needle string) string {

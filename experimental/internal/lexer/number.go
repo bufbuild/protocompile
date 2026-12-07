@@ -177,7 +177,7 @@ func lexNumber(l *lexer) token.Token {
 				goto fail
 			}
 
-			v, err = v.Parse(digits)
+			v, err = v.ParseLimit(digits, decimal.Float64Digits)
 
 		case 16:
 			if !hexFloat.MatchString(digits) {
@@ -189,7 +189,7 @@ func lexNumber(l *lexer) token.Token {
 			l.scratch = append(l.scratch, digits...)
 			digits := unsafex.StringAlias(l.scratch)
 
-			v, err = v.Parse(digits)
+			v, err = v.ParseLimit(digits, decimal.Float64Digits)
 
 		default:
 			goto fail
@@ -225,7 +225,7 @@ func lexNumber(l *lexer) token.Token {
 		return tok
 
 	case result.big != nil:
-		token.MutateMeta[tokenmeta.Number](tok).Big = new(decimal.Decimal).ReuseInt(result.big)
+		token.MutateMeta[tokenmeta.Number](tok).Big = result.big
 
 	case base == 10 && !result.hasThousands:
 		// We explicitly do not call SetValue for the most common case of base
