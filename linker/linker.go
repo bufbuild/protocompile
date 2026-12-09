@@ -87,6 +87,10 @@ func Link(parsed parser.Result, dependencies Files, symbols *Symbols, handler *r
 		return nil, err
 	}
 
+	if err := r.validateMapEntries(handler); err != nil {
+		return nil, err
+	}
+
 	return r, handler.Error()
 }
 
