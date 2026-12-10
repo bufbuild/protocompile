@@ -18,7 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path/filepath"
+	"path"
 	"strconv"
 	"strings"
 
@@ -180,8 +180,8 @@ func diagnoseCycle(r *report.Report, cycle *ErrCycle) {
 //
 // If r is nil, no diagnostics are emitted. This behavior exists to avoid
 // duplicating code with [CanonicalizeFilePath].
-func canonicalizeImportPath(path string, r *report.Report, decl ast.DeclImport) string {
-	if path == "" {
+func canonicalizeImportPath(importPath string, r *report.Report, decl ast.DeclImport) string {
+	if importPath == "" {
 		if r != nil {
 			r.Errorf("import path cannot be empty").Apply(
 				report.Snippet(decl.ImportPath()),
@@ -190,34 +190,34 @@ func canonicalizeImportPath(path string, r *report.Report, decl ast.DeclImport) 
 		return ""
 	}
 
-	orig := path
+	orig := importPath
 	// Not filepath.ToSlash, since this conversion is file-system independent.
-	path = strings.ReplaceAll(path, `\`, `/`)
-	hasBackslash := orig != path
+	importPath = strings.ReplaceAll(importPath, `\`, `/`)
+	hasBackslash := orig != importPath
 	if r != nil && hasBackslash {
 		r.Errorf("import path cannot use `\\` as a path separator").Apply(
-			report.Snippetf(decl.ImportPath(), "this path begins with a `%c`", path[0]),
+			report.Snippetf(decl.ImportPath(), "this path begins with a `%c`", importPath[0]),
 			report.SuggestEdits(decl.ImportPath(), "use `/` as the separator instead", report.Edit{
 				Start: 0, End: decl.ImportPath().Span().Len(),
-				Replace: strconv.Quote(path),
+				Replace: strconv.Quote(importPath),
 			}),
 			report.Notef("this restriction also applies when compiling on a non-Windows system"),
 		)
 	}
 
-	path = filepath.ToSlash(filepath.Clean(path))
-	isClean := !hasBackslash && orig == path
+	importPath = path.Clean(importPath)
+	isClean := !hasBackslash && orig == importPath
 	if r != nil && !isClean {
 		r.Errorf("import path must not contain `.`, `..`, or repeated separators").Apply(
 			report.Snippetf(decl.ImportPath(), "imported here"),
 			report.SuggestEdits(decl.ImportPath(), "canonicalize this path", report.Edit{
 				Start: 0, End: decl.ImportPath().Span().Len(),
-				Replace: strconv.Quote(path),
+				Replace: strconv.Quote(importPath),
 			}),
 		)
 	}
 
-	if r != nil && (path == ".." || strings.HasPrefix(path, "../")) {
+	if r != nil && (importPath == ".." || strings.HasPrefix(importPath, "../")) {
 		r.Errorf("import path must not refer to parent directory").Apply(
 			report.Snippetf(decl.ImportPath(), "imported here"),
 		)
@@ -225,7 +225,7 @@ func canonicalizeImportPath(path string, r *report.Report, decl ast.DeclImport) 
 		return "" // Refuse to escape to a parent directory.
 	}
 
-	if r != nil && path == "." {
+	if r != nil && importPath == "." {
 		r.Errorf("import path must not refer to current directory").Apply(
 			report.Snippetf(decl.ImportPath(), "imported here"),
 		)
@@ -237,23 +237,23 @@ func canonicalizeImportPath(path string, r *report.Report, decl ast.DeclImport) 
 		isLetter := func(b byte) bool {
 			return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
 		}
-		if len(path) >= 2 && isLetter(path[0]) && path[1] == ':' {
+		if len(importPath) >= 2 && isLetter(importPath[0]) && importPath[1] == ':' {
 			// TODO: error on windows?
-			r.Warnf("import path appears to begin with the Windows drive prefix `%s`", path[:2]).Apply(
+			r.Warnf("import path appears to begin with the Windows drive prefix `%s`", importPath[:2]).Apply(
 				report.Snippet(decl.ImportPath()),
 				report.Notef("this is not an error, because `protoc` accepts it, but may result in unexpected behavior on Windows"),
 			)
 		}
 	}
 
-	if r != nil && strings.HasPrefix(path, "/") {
+	if r != nil && strings.HasPrefix(importPath, "/") {
 		r.Errorf("import path must be relative").Apply(
-			report.Snippetf(decl.ImportPath(), "this path begins with a `%c`", path[0]),
+			report.Snippetf(decl.ImportPath(), "this path begins with a `%c`", importPath[0]),
 		)
 		return ""
 	}
 
-	return path
+	return importPath
 }
 
 // CanonicalizeFilePath puts a file path into canonical form.
