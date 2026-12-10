@@ -20,14 +20,18 @@ file:
     extendee: ".google.protobuf.EnumValueOptions"
     json_name: "json"
     options.feature_support.edition_introduced: EDITION_2026
-  options.java_package: "com.google.protobuf.util"
+  options:
+    java_package: "com.google.protobuf.util"
+    go_package: "google.golang.org/protobuf/types/jsonoptionspb"
   syntax: "editions"
   edition: EDITION_2024
 - name: "google/protobuf/json_options.proto"
   package: "pb"
   dependency: ["google/protobuf/json_enumvalue_options.proto"]
   public_dependency: [0]
-  options.java_package: "com.google.protobuf.util"
+  options:
+    java_package: "com.google.protobuf.util"
+    go_package: "google.golang.org/protobuf/types/jsonoptionspb"
   syntax: "editions"
   edition: EDITION_2024
 - name: "google/protobuf/cpp_file_options.proto"

@@ -16,6 +16,8 @@ jobs:
     env:
       PROTOC_ARTIFACT_SUFFIX: win64
       PATH_SEP: ;
+      # Git Bash's tar can't read zip files and unzip is not on every image.
+      UNZIP: C:/Windows/System32/tar.exe -xf
     runs-on: windows-latest
     strategy:
       matrix:

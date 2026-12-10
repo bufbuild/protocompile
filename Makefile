@@ -26,6 +26,8 @@ PROTOC_VERSION := $(shell cat ./.protoc_version)
 PROTOC_ARTIFACT_VERSION := $(shell echo $(PROTOC_VERSION) | sed -E 's/-rc([0-9]+)$$/-rc-\1/g')
 PROTOC_DIR := $(abspath $(CACHE)/protoc/$(PROTOC_VERSION))
 PROTOC := $(PROTOC_DIR)/bin/protoc
+# Extracts a zip archive into the current directory.
+UNZIP ?= unzip -o -q
 
 LOWER_UNAME_OS := $(shell echo $(UNAME_OS) | tr A-Z a-z)
 ifeq ($(LOWER_UNAME_OS),darwin)
@@ -145,7 +147,7 @@ protoc: $(PROTOC)
 
 $(PROTOC): $(CACHE)/protoc-$(PROTOC_VERSION).zip
 	@mkdir -p $(@D)
-	unzip -o -q $< -d $(PROTOC_DIR) && \
+	cd $(PROTOC_DIR) && $(UNZIP) $< && \
 	touch $@
 
 .PHONY: wellknownimports
