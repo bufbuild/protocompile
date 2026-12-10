@@ -38,7 +38,7 @@ type File struct {
 	ast     *ast.File
 
 	// The path for this file. This need not be what ast.Span() reports, because
-	// it has been passed through filepath.Clean() and filepath.ToSlash() first,
+	// it has been passed through [CanonicalizeFilePath] first,
 	// to normalize it.
 	path intern.ID
 

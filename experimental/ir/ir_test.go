@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -684,4 +685,48 @@ func (ow *optionWalker) value(v ir.Value) *compilerpb.Value {
 	}
 
 	return element(v.Elements().At(0))
+}
+
+type recordingOpener struct {
+	source.Opener
+	mu     sync.Mutex
+	opened []string
+}
+
+func (o *recordingOpener) Open(path string) (*source.File, error) {
+	o.mu.Lock()
+	o.opened = append(o.opened, path)
+	o.mu.Unlock()
+	return o.Opener.Open(path)
+}
+
+func TestEscapingImportsAreNotOpened(t *testing.T) {
+	t.Parallel()
+	text := `syntax = "proto3";
+import "../secret.proto";
+import "x/../../secret.proto";
+import "/secret.proto";
+import ".";
+import "./ok.proto";`
+	opener := &recordingOpener{Opener: &source.Openers{
+		source.NewMap(map[string]*source.File{
+			"a.proto":  source.NewFile("a.proto", text),
+			"ok.proto": source.NewFile("ok.proto", `syntax = "proto3";`),
+		}),
+		source.WKTs(),
+	}}
+	exec := incremental.New()
+	_, diagnostics, err := incremental.Run(t.Context(), exec, queries.IR{
+		Opener:  opener,
+		Session: new(ir.Session),
+		Path:    "a.proto",
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, diagnostics.Diagnostics)
+	opener.mu.Lock()
+	defer opener.mu.Unlock()
+	for _, path := range opener.opened {
+		assert.True(t, path != "." && !strings.HasPrefix(path, "..") && !strings.HasPrefix(path, "/"), path)
+	}
+	assert.Contains(t, opener.opened, "ok.proto")
 }
