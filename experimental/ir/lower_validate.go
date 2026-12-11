@@ -1009,8 +1009,26 @@ func validatePresence(m Member, r *report.Report) {
 // validateClosedEnumUse rejects fields that use a closed enum where the field
 // would fall back to the enum's zero value, which a closed enum need not
 // define. A "proto3" message may not reference a closed enum at all; editions
-// restricts this to implicit-presence fields.
+// restricts this to implicit-presence fields. An unset map value is zero, so a
+// closed enum used as a map value must define zero as its first value.
 func validateClosedEnumUse(m Member, r *report.Report) {
+	if m.IsMap() {
+		_, value := m.Element().EntryFields()
+		enum := value.Element()
+		if !enum.IsClosedEnum() || enum.Members().Len() == 0 {
+			return
+		}
+		if first := enum.Members().At(0); first.Number() != 0 {
+			r.Errorf("map value enum `%s` must define zero as its first value", enum.FullName()).Apply(
+				report.Snippet(value.TypeAST()),
+				report.Snippetf(first.AST().Value(), "first value is not zero"),
+				closedEnumNote(enum),
+				report.Helpf("a map entry with no value decodes as the enum's default, which must be zero"),
+			)
+		}
+		return
+	}
+
 	enum := m.Element()
 	if !enum.IsClosedEnum() {
 		return
