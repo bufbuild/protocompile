@@ -165,6 +165,17 @@ func TestLinkerValidation(t *testing.T) {
 			},
 			expectedErr: `foo.proto:1:69: extensions in a file that uses optimize_for=LITE_RUNTIME may not extend messages in file "foo2.proto" which does not`,
 		},
+		"failure_map_value_closed_enum_nonzero_first": {
+			input: map[string]string{
+				"foo.proto": `syntax = "proto2"; enum E { ONE = 1; } message M { map<string, E> m = 1; }`,
+			},
+			expectedErr: `foo.proto:1:52: map field M.m: value enum E must define 0 as its first value`,
+		},
+		"success_map_value_closed_enum_zero_first": {
+			input: map[string]string{
+				"foo.proto": `syntax = "proto2"; enum E { ZERO = 0; ONE = 1; } message M { map<string, E> m = 1; }`,
+			},
+		},
 		"failure_enum_cpp_scope": {
 			input: map[string]string{
 				"foo.proto": "enum foo { bar = 1; baz = 2; } enum fu { bar = 1; }",
@@ -4252,6 +4263,19 @@ func TestSyntheticMapEntryUsageNoSource(t *testing.T) {
 			},
 			expectedErr: `foo.proto: field Bar.bar: Foo.BarEntry is a synthetic map entry and may not be referenced explicitly`,
 		},
+		"failure_group": {
+			fields: []*descriptorpb.FieldDescriptorProto{
+				{
+					Name:     proto.String("bar"),
+					Number:   proto.Int32(1),
+					Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+					Type:     descriptorpb.FieldDescriptorProto_TYPE_GROUP.Enum(),
+					TypeName: proto.String(".Foo.BarEntry"),
+					JsonName: proto.String("bar"),
+				},
+			},
+			expectedErr: `foo.proto: field Foo.bar: Foo.BarEntry is a synthetic map entry and may not be referenced explicitly`,
+		},
 	}
 	for name, tc := range testCases {
 		expectedPrefix := "success_"
@@ -4262,7 +4286,7 @@ func TestSyntheticMapEntryUsageNoSource(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			fdProto := proto.Clone(baseFileDescProto).(*descriptorpb.FileDescriptorProto) //nolint:errcheck
+			fdProto := proto.CloneOf(baseFileDescProto)
 			fdProto.MessageType[0].Field = tc.fields
 			fdProto.MessageType = append(fdProto.MessageType, tc.others...)
 
@@ -4276,6 +4300,179 @@ func TestSyntheticMapEntryUsageNoSource(t *testing.T) {
 				Resolver: resolver,
 			}
 			_, err := compiler.Compile(t.Context(), "foo.proto")
+			if tc.expectedErr != "" {
+				require.EqualError(t, err, tc.expectedErr)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestInvalidMapEntryNoSource(t *testing.T) {
+	t.Parallel()
+	mapEntryField := func(name string, number int32, typ descriptorpb.FieldDescriptorProto_Type) *descriptorpb.FieldDescriptorProto {
+		return &descriptorpb.FieldDescriptorProto{
+			Name:     proto.String(name),
+			Number:   proto.Int32(number),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+			Type:     typ.Enum(),
+			JsonName: proto.String(name),
+		}
+	}
+	baseFileDescProto := &descriptorpb.FileDescriptorProto{
+		Name: proto.String("foo.proto"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("Foo"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:     proto.String("bar"),
+						Number:   proto.Int32(1),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+						TypeName: proto.String(".Foo.BarEntry"),
+						JsonName: proto.String("bar"),
+					},
+				},
+				NestedType: []*descriptorpb.DescriptorProto{
+					{
+						Name:    proto.String("BarEntry"),
+						Options: &descriptorpb.MessageOptions{MapEntry: proto.Bool(true)},
+						Field: []*descriptorpb.FieldDescriptorProto{
+							mapEntryField("key", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+							mapEntryField("value", 2, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+						},
+					},
+				},
+				EnumType: []*descriptorpb.EnumDescriptorProto{
+					{
+						Name:  proto.String("ZeroFirst"),
+						Value: []*descriptorpb.EnumValueDescriptorProto{{Name: proto.String("ZERO"), Number: proto.Int32(0)}},
+					},
+					{
+						Name:  proto.String("NonZeroFirst"),
+						Value: []*descriptorpb.EnumValueDescriptorProto{{Name: proto.String("ONE"), Number: proto.Int32(1)}},
+					},
+				},
+			},
+		},
+	}
+	const errPrefix = "foo.proto: field Foo.bar: Foo.BarEntry is not a valid map entry: "
+	testCases := map[string]struct {
+		mutate      func(entry *descriptorpb.DescriptorProto)
+		expectedErr string
+	}{
+		"success_valid": {
+			mutate: func(*descriptorpb.DescriptorProto) {},
+		},
+		"failure_missing_value": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field = entry.Field[:1]
+			},
+			expectedErr: errPrefix + "it must have exactly two fields",
+		},
+		"failure_no_fields": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field = nil
+			},
+			expectedErr: errPrefix + "it must have exactly two fields",
+		},
+		"failure_extra_field": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field = append(entry.Field, mapEntryField("extra", 3, descriptorpb.FieldDescriptorProto_TYPE_STRING))
+			},
+			expectedErr: errPrefix + "it must have exactly two fields",
+		},
+		"failure_nested_type": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.NestedType = []*descriptorpb.DescriptorProto{{Name: proto.String("Nested")}}
+			},
+			expectedErr: errPrefix + "it must not declare nested types or extensions",
+		},
+		"failure_key_wrong_name": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[0].Name = proto.String("k")
+			},
+			expectedErr: errPrefix + `the first field must be named "key" with number 1`,
+		},
+		"failure_value_wrong_number": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[1].Number = proto.Int32(3)
+			},
+			expectedErr: errPrefix + `the second field must be named "value" with number 2`,
+		},
+		"failure_fields_out_of_order": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[0], entry.Field[1] = entry.Field[1], entry.Field[0]
+			},
+			expectedErr: errPrefix + `the first field must be named "key" with number 1`,
+		},
+		"success_value_enum_zero_first": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[1].Type = descriptorpb.FieldDescriptorProto_TYPE_ENUM.Enum()
+				entry.Field[1].TypeName = proto.String(".Foo.ZeroFirst")
+			},
+		},
+		"failure_value_enum_nonzero_first": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[1].Type = descriptorpb.FieldDescriptorProto_TYPE_ENUM.Enum()
+				entry.Field[1].TypeName = proto.String(".Foo.NonZeroFirst")
+			},
+			expectedErr: "foo.proto: map field Foo.bar: value enum Foo.NonZeroFirst must define 0 as its first value",
+		},
+		"failure_value_repeated": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[1].Label = descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum()
+			},
+			expectedErr: errPrefix + "key and value fields must be optional",
+		},
+		"failure_key_bytes": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[0].Type = descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()
+			},
+			expectedErr: errPrefix + "key cannot be a float, double, bytes, or message type",
+		},
+		"failure_key_message": {
+			mutate: func(entry *descriptorpb.DescriptorProto) {
+				entry.Field[0].Type = nil
+				entry.Field[0].TypeName = proto.String(".Foo")
+			},
+			expectedErr: errPrefix + "key cannot be a float, double, bytes, or message type",
+		},
+	}
+	for name, tc := range testCases {
+		expectedPrefix := "success_"
+		if tc.expectedErr != "" {
+			expectedPrefix = "failure_"
+		}
+		assert.Truef(t, strings.HasPrefix(name, expectedPrefix), "expected test name %q to have %q prefix", name, expectedPrefix)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fdProto := proto.CloneOf(baseFileDescProto)
+			tc.mutate(fdProto.MessageType[0].NestedType[0])
+
+			// Setting the map in an option value exercises the map entry's key
+			// and value.
+			resolver := protocompile.WithStandardImports(protocompile.ResolverFunc(func(s string) (protocompile.SearchResult, error) {
+				switch s {
+				case "foo.proto":
+					return protocompile.SearchResult{Proto: fdProto}, nil
+				case "test.proto":
+					return protocompile.SearchResult{Source: strings.NewReader(`
+						syntax = "proto2";
+						import "foo.proto";
+						import "google/protobuf/descriptor.proto";
+						extend google.protobuf.MessageOptions { optional Foo foo = 50000; }
+						message Test { option (foo) = { bar: [{ key: "a" }] }; }`)}, nil
+				}
+				return protocompile.SearchResult{}, protoregistry.NotFound
+			}))
+			compiler := &protocompile.Compiler{
+				Resolver: resolver,
+			}
+			_, err := compiler.Compile(t.Context(), "test.proto")
 			if tc.expectedErr != "" {
 				require.EqualError(t, err, tc.expectedErr)
 			} else {
