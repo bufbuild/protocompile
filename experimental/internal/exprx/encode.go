@@ -337,9 +337,13 @@ func (c *protoEncoder) token(e expr.Token) *exprpb.Token {
 	}
 	switch e.Kind() {
 	case token.Number:
+		if !e.AsNumber().IsValid() {
+			break
+		}
 		if n, ok := e.AsNumber().Int(); ok {
 			pb.Value = &exprpb.Token_Int{Int: n}
-		} else if n, ok := e.AsNumber().Float(); ok {
+		} else {
+			n, _ := e.AsNumber().Float()
 			pb.Value = &exprpb.Token_Float{Float: n}
 		}
 	case token.String:

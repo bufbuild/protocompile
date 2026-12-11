@@ -35,7 +35,7 @@ func (z *Decimal) IsFloat() bool {
 	}
 
 	// Calculate the exponent for an integer mantissa.
-	exp := int(z.exp) - z.digits()
+	exp := z.intExp()
 	if exp >= 0 {
 		// Positive exponents are always representable; just multiply by an
 		// appropriate power of 5.
@@ -97,33 +97,37 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 	// are small enough (common case), we can do the arithmetic ourselves.
 
 	w := z.get()
+	exp := z.intExp()
 	switch {
 	case len(w) == 0:
 		exact = true
 
 	case bigx.IsUint64(w):
 		w := bigx.Uint64(w)
-		v = float64(w)
-		exact = w <= maxMant64
-
-		exp := int(z.exp) - z.digits()
 		if exp == 0 {
-			// No exponent, so we're done.
+			v, exact = float64(w), pow5Exact(w, 0)
 			break
 		}
 
-		// Multiplying by 5^exp only rounds once if 5^exp is itself exact.
-		if exact && (!z.base10() || -maxPow5 <= exp && exp <= maxPow5) {
-			// Need to divide out by the large power of five hiding inside this
-			// value.
-			if z.base10() {
-				v = pow5(v, exp)
-			}
-
-			// Directly update the exponent to add the missing power of 5.
-			v = math.Ldexp(v, exp)
-
+		if z.base2() && w <= maxMant64 {
+			v = math.Ldexp(float64(w), exp)
+			// Ldexp rounds if the result is subnormal.
+			exact = math.Ldexp(v, -exp) == float64(w)
 			break
+		}
+
+		if z.base10() && -maxPow5 <= exp && exp <= maxPow5 {
+			exact = pow5Exact(w, exp)
+			if exact && exp < 0 {
+				// float64(w) may round, but w / 5^-exp fits in a float64.
+				v = math.Ldexp(float64(w/uint64(pow5s[-exp])), exp)
+				break
+			}
+			if exact || w <= maxMant64 {
+				// float64(w) and 5^exp are exact, so this rounds only once.
+				v = math.Ldexp(pow5(float64(w), exp), exp)
+				break
+			}
 		}
 
 		// We may lose precision by going through the above in some cases. For
@@ -134,19 +138,20 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 		fallthrough
 	default:
 		if z.base2() {
-			// We can do direct conversion, but rounding will always occur.
-			// We want to start with the high 54 bits of the mantissa, then
-			// multiply by an appropriate power of 2. Starting with the high
-			// 54, rather than the 53 that fit into a binary64 mantissa, ensures
-			// we get the correct rounding when converting to float64.
+			top, shift := msb64(z.get())
+			if bigx.TrailingZeros(z.get()) < shift {
+				// Keep a set bit below the rounding bit for the bits dropped
+				// from top, so that ties round correctly.
+				top |= 1
+			}
 
-			bits := mantBits64 + 1
-			w := bigx.MSBs(make([]big.Word, 0, 1), z.get(), uint(bits))
-			v = float64(bigx.Uint64(w))
+			var x big.Float
+			x.SetUint64(top)
+			x.SetMantExp(&x, exp+shift)
 
-			// If w is d.dddd * 2^e, w is d.dddd * 2^53. We need to multiply
-			// by 2^(e-53).
-			v = math.Ldexp(v, int(z.exp)-bits)
+			var acc big.Accuracy
+			v, acc = x.Float64()
+			exact = acc == big.Exact
 			break
 		}
 
@@ -162,7 +167,7 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 		}()
 
 		*buf = bigx.Format(*buf, z.get(), 10)
-		_, _ = fmt.Fprintf(buf, "e%d", int(z.exp)-z.digits())
+		_, _ = fmt.Fprintf(buf, "e%d", exp)
 
 		var err error
 		v, err = strconv.ParseFloat(unsafex.StringAlias(*buf), 64)
@@ -262,6 +267,43 @@ func nanPayload(sign bool, x uint64) float64 {
 
 func finite(x float64) bool {
 	return !math.IsInf(x, 0) && !math.IsNaN(x)
+}
+
+// intExp returns e such that z is n * b^e for an integer n, clamped so that
+// it cannot wrap on 32-bit platforms.
+func (z *Decimal) intExp() int {
+	return int(max(int64(z.exp)-int64(z.digits()), -math.MaxInt32))
+}
+
+// msb64 returns the 64 most significant bits of m and the number of bits
+// below them.
+func msb64(m []big.Word) (top uint64, shift int) {
+	const w = bits.UintSize
+	shift = max(0, bigx.Log2(m)+1-64)
+	for i := shift / w; i < len(m); i++ {
+		if lo := i*w - shift; lo >= 0 {
+			top |= uint64(m[i]) << lo
+		} else {
+			top |= uint64(m[i]) >> -lo
+		}
+	}
+	return top, shift
+}
+
+// pow5Exact returns whether w * 5^n is exactly representable as a float64,
+// for -maxPow5 <= n <= maxPow5.
+func pow5Exact(w uint64, n int) bool {
+	p := uint64(pow5s[max(n, -n)])
+	if n < 0 {
+		if w%p != 0 {
+			return false
+		}
+		w, p = w/p, 1
+	}
+	// Only the odd part of w * p can push the product past the width of a
+	// float64 mantissa: powers of two move the exponent.
+	hi, lo := bits.Mul64(w>>bits.TrailingZeros64(w), p)
+	return hi == 0 && lo <= maxMant64
 }
 
 // pow5s holds 5^n for each n where 5^n is exactly representable as a float64.
