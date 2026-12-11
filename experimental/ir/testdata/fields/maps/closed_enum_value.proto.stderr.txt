@@ -1,0 +1,16 @@
+error: map value enum `test.NonZeroFirst` must define zero as its first value
+  --> testdata/fields/maps/closed_enum_value.proto:16:17
+   |
+ 1 | syntax = "proto2";
+   |          -------- `test.NonZeroFirst` is a closed enum
+...
+ 6 |     ONE = 1;
+   |           - first value is not zero
+ 7 |     ZERO = 0;
+...
+16 |     map<string, NonZeroFirst> bad = 1;
+   |                 ^^^^^^^^^^^^
+   = help: an unset map value is zero, but a closed enum defaults to its first
+           value
+
+encountered 1 error

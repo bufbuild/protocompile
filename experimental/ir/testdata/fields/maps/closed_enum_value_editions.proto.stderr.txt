@@ -1,0 +1,14 @@
+error: map value enum `test.Closed` must define zero as its first value
+  --> testdata/fields/maps/closed_enum_value_editions.proto:11:17
+   |
+ 6 |     option features.enum_type = CLOSED;
+   |                                 ------ `test.Closed` is a closed enum
+ 7 |     ONE = 1;
+   |           - first value is not zero
+...
+11 |     map<string, Closed> bad = 1;
+   |                 ^^^^^^
+   = help: an unset map value is zero, but a closed enum defaults to its first
+           value
+
+encountered 1 error
