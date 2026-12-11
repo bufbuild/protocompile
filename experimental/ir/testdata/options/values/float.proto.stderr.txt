@@ -337,4 +337,20 @@ error: non-canonical floating-point literal outside of message expression
    = note: within message expressions only, some floating-point literals are
            case-insensitive
 
-encountered 15 errors and 12 warnings
+warning: floating-point literal rounds to infinity
+  --> testdata/options/values/float.proto:65:14
+   |
+65 | option (y) = 077777777777777777777777777777777777777777777777777;
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |               |
+   |               this value is beyond the dynamic range of `float`
+   |
+  help: replace with `inf`
+   |
+65 | - option (y) = 077777777777777777777777777777777777777777777777777;
+65 | + option (y) = inf;
+   |
+   |
+   = note: this value is of order 1e45; `float` can only represent around 1e38
+
+encountered 15 errors and 13 warnings
