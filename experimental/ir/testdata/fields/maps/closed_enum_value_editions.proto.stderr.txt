@@ -8,7 +8,7 @@ error: map value enum `test.Closed` must define zero as its first value
 ...
 11 |     map<string, Closed> bad = 1;
    |                 ^^^^^^
-   = help: an unset map value is zero, but a closed enum defaults to its first
-           value
+   = help: a map entry with no value decodes as the enum's default, which must
+           be zero
 
 encountered 1 error

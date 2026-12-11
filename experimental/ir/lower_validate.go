@@ -1023,7 +1023,7 @@ func validateClosedEnumUse(m Member, r *report.Report) {
 				report.Snippet(value.TypeAST()),
 				report.Snippetf(first.AST().Value(), "first value is not zero"),
 				closedEnumNote(enum),
-				report.Helpf("an unset map value is zero, but a closed enum defaults to its first value"),
+				report.Helpf("a map entry with no value decodes as the enum's default, which must be zero"),
 			)
 		}
 		return
