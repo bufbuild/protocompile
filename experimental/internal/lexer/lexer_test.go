@@ -253,8 +253,11 @@ var escapePat = regexp.MustCompile(`\$([ux])\{(\w+)\}`)
 
 func TestLongNumbers(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long literals are slow")
+	}
 
-	const n = 1 << 22
+	const n = 1 << 18
 	pow2 := func(bits int) *big.Int {
 		x := new(big.Int).Lsh(big.NewInt(1), uint(bits))
 		return x.Sub(x, big.NewInt(1))

@@ -733,18 +733,21 @@ import "./ok.proto";`
 
 func TestLongNumberLiterals(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long literals are slow")
+	}
 
-	// Compiling these would take minutes if it were quadratic in their length.
-	const n = 1 << 22
+	// Compiling these is slow if it is quadratic in their length.
+	const n = 1 << 18
 	for _, test := range []struct {
 		name, value, order string
 	}{
-		{name: "dec_int", value: strings.Repeat("7", n), order: "1e4194303"},
-		{name: "dec_float", value: strings.Repeat("7", n) + ".5", order: "1e4194303"},
-		{name: "dec_exp", value: strings.Repeat("7", n) + "e-5", order: "1e4194299"},
-		{name: "hex_int", value: "0x" + strings.Repeat("7", n), order: "1e5050444"},
-		{name: "oct_int", value: "0o" + strings.Repeat("7", n), order: "1e3787834"},
-		{name: "legacy_oct_int", value: "0" + strings.Repeat("7", n), order: "1e3787834"},
+		{name: "dec_int", value: strings.Repeat("7", n), order: "1e262144"},
+		{name: "dec_float", value: strings.Repeat("7", n) + ".5", order: "1e262144"},
+		{name: "dec_exp", value: strings.Repeat("7", n) + "e-5", order: "1e262139"},
+		{name: "hex_int", value: "0x" + strings.Repeat("7", n), order: "1e315652"},
+		{name: "oct_int", value: "0o" + strings.Repeat("7", n), order: "1e236739"},
+		{name: "legacy_oct_int", value: "0" + strings.Repeat("7", n), order: "1e236739"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

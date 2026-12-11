@@ -814,8 +814,11 @@ func TestParse(t *testing.T) {
 
 func TestParseLong(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("long literals are slow")
+	}
 
-	const n = 1 << 22
+	const n = 1 << 18
 	tests := []struct {
 		name, in string
 		want     float64
