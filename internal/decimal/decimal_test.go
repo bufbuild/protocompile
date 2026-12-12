@@ -18,7 +18,10 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"math/rand/v2"
+	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1104,6 +1107,25 @@ func TestFloat64(t *testing.T) {
 		// Mantissas below one, whose exponent is negative before the explicit one.
 		"0.05e2", "0.01e-5", "0.05e0", "0.000123e10", "0x0.01p4", "0x0.008p-3",
 		"0x0.1p0", "0x0.3p0", "0x.1p0", "0x0.0fp8",
+
+		"0x1.00000000000008p0", "0x1.00000000000018p0",
+		"0x1.000000000000080000000000001p0", "0x1.fffffffffffff8p0",
+		"0x1.fffffffffffff8p1023", "0x1.fffffffffffff7ffffffffp1023",
+		"0x1.00000000000000000001p-1074", "0x1.fffffffffffffffffff8p-1075",
+		"0x3.0000000000000000001p-1075", "0x1.00000000000008p-1022",
+		"0x1.8p-1075", "0x3p-1075", "0x1p-1075",
+		"0x9000007c24d666p0", "0xab552fa82fbf86758bf5c97d2d2a3p0",
+		"0x893eac3c5a6baeb6cp0", "0x1.000000000000081p0",
+		"0x1.0000000000000801p-1060",
+
+		"0x0.ffffffffffffffffffffffffp-2147483648",
+		"-0x0.ffffffffffffffffffffffffp-2147483648",
+		"0.9007199254740993e-2147483640", "-0.9007199254740993e-2147483640",
+	}
+	for _, mant := range []string{"1.000000000000081", "1.fffffffffffff801", "123456789abcdef0123"} {
+		for exp := -1100; exp <= 1030; exp += 7 {
+			inputs = append(inputs, fmt.Sprintf("0x%sp%d", mant, exp))
+		}
 	}
 	// Sweep every power of ten with a few mantissas, to cover each entry of
 	// the power-of-five tables.
@@ -1121,4 +1143,179 @@ func TestFloat64(t *testing.T) {
 		want, _ := strconv.ParseFloat(s, 64)
 		assert.Equal(t, math.Float64bits(want), math.Float64bits(got), "%s: got %v, want %v", s, got, want)
 	}
+}
+
+func TestPow5Exact(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, pow5Exact(5*(1<<53), -1))
+	assert.True(t, pow5Exact(5*(1<<53-1), -1))
+	assert.False(t, pow5Exact(5*(1<<53+1), -1))
+	assert.False(t, pow5Exact(3, -1))
+	assert.True(t, pow5Exact(1<<60, 1))
+	assert.False(t, pow5Exact(1<<53-1, 1))
+}
+
+func TestFloat64Exact(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		in    string
+		want  float64
+		exact bool
+	}{
+		{in: "0.5", want: 0.5, exact: true},
+		{in: "1.5e3", want: 1500, exact: true},
+		{in: "390625e-8", want: 0x1p-8, exact: true},
+		{in: "9007199254740992e1", want: 0x1.4p56, exact: true},
+		{in: "0x1p-1074", want: 0x1p-1074, exact: true},
+		{in: "0x1.0000000000001p-1022", want: 0x1.0000000000001p-1022, exact: true},
+
+		{in: "0.1", want: 0.1},
+		{in: "1e-5", want: 1e-5},
+		{in: "1_000.000_1", want: 1000.0001},
+		{in: "123456789012345e10", want: 123456789012345e10},
+		{in: "9007199254740991e1", want: 9007199254740991e1},
+		{in: "0x3p-1075", want: 0x1p-1073},
+		{in: "0x1p-1075", want: 0},
+		{in: "0x1.0000000000001p-1023", want: 0x1p-1023},
+	}
+
+	for _, tt := range tests {
+		z, err := new(Decimal).Parse(tt.in)
+		require.NoError(t, err, tt.in)
+
+		got, exact := z.Float64()
+		assert.Equal(t, math.Float64bits(tt.want), math.Float64bits(got), "%s: got %x, want %x", tt.in, got, tt.want)
+		assert.Equal(t, tt.exact, exact, tt.in)
+	}
+}
+
+func TestFloat64Int(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		in    string
+		want  float64
+		exact bool
+	}{
+		{in: "18446744073709551615", want: 0x1p64},
+		{in: "36893488147419103231", want: 0x1p65},
+		{in: "36893488147419107328", want: 0x1p65},
+		{in: "36893488147419107329", want: 0x1.0000000000001p65},
+		{in: "36893488147419115520", want: 0x1.0000000000002p65},
+		{in: "36893488147419111424", want: 0x1.0000000000001p65, exact: true},
+		{in: "1267650600228229401496703205376", want: 0x1p100, exact: true},
+	}
+
+	for _, tt := range tests {
+		x, ok := new(big.Int).SetString(tt.in, 10)
+		require.True(t, ok, tt.in)
+
+		for _, neg := range []bool{false, true} {
+			x := new(big.Int).Set(x)
+			want := tt.want
+			if neg {
+				x.Neg(x)
+				want = -want
+			}
+
+			name := x.String()
+			got, exact := new(Decimal).ReuseInt(x).Float64()
+			assert.Equal(t, math.Float64bits(want), math.Float64bits(got), "%s: got %x, want %x", name, got, want)
+			assert.Equal(t, tt.exact, exact, name)
+		}
+	}
+}
+
+func TestFloat64Rounding(t *testing.T) {
+	t.Parallel()
+
+	check := func(name string, d *Decimal, want *big.Rat) {
+		t.Helper()
+		wantF, _ := want.Float64()
+		// Rat.Float64 can report exact for values that underflow to zero.
+		wantExact := !math.IsInf(wantF, 0) && new(big.Rat).SetFloat64(wantF).Cmp(want) == 0
+		got, gotExact := d.Float64()
+		assert.Equal(t, math.Float64bits(wantF), math.Float64bits(got), "%s: got %x, want %x", name, got, wantF)
+		assert.Equal(t, wantExact, gotExact, "%s: exactness", name)
+	}
+	checkString := func(s string) {
+		t.Helper()
+		want, ok := new(big.Rat).SetString(strings.ReplaceAll(s, "_", ""))
+		require.True(t, ok, s)
+		d, err := new(Decimal).Parse(s)
+		require.NoError(t, err, s)
+		check(s, d, want)
+	}
+	checkInt := func(n *big.Int) {
+		t.Helper()
+		check(n.String(), new(Decimal).SetInt(n), new(big.Rat).SetInt(n))
+		for _, exp := range []int{-1100, -1130, -1180, 900, 1000} {
+			checkString(fmt.Sprintf("0x%sp%d", n.Text(16), exp))
+		}
+	}
+
+	for _, s := range []string{
+		"0x1.00000000000008000000001p0", "0x1.00000000000018p0",
+		"0x1.00000000000008p0", "0x1.00000000000017fp0",
+		"0x0.8000000000000ffp-1021", "0x3p-1075", "0x1p-1074", "0x1p-1075",
+		"0x3p-1076", "0x1.fffffffffffff8p1023", "0x1.fffffffffffff7fp1023",
+		"0.1", "1e-5", "1_000.000_1", "0.5", "0.0625", "1e22", "123e-15",
+		"9007199254740991e22", "9007199254740993", "18446744073709551615",
+		"9007199254740994", "9223372036854775808", "0.330005645751953125",
+		"45035996273704970e-1", "11529215046068469760e-1",
+		"4503599627370495.5", "2251799813685247.75",
+	} {
+		checkString(s)
+	}
+
+	checkInt(new(big.Int).SetUint64(math.MaxUint64))
+	checkInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 65), big.NewInt(1)))
+
+	for _, high := range []int64{1 << 52, 1<<53 - 1} {
+		for _, low := range []int64{0, 1, 1<<29 - 1, 1 << 29, 1<<29 + 1} {
+			n := new(big.Int).Lsh(big.NewInt(high), 30)
+			n.Or(n, big.NewInt(low))
+			n.Lsh(n, 20)
+			checkInt(n)
+			checkInt(n.Add(n, big.NewInt(1)))
+		}
+	}
+
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		n := new(big.Int)
+		for range rng.IntN(4) + 1 {
+			n.Lsh(n, 32).Or(n, big.NewInt(int64(rng.Uint32())))
+		}
+		checkInt(n)
+		checkString(fmt.Sprintf("0x%sp%d", n.Text(16), rng.IntN(2300)-1200))
+		checkString(fmt.Sprintf("%se%d", n.Text(10), rng.IntN(700)-360))
+	}
+}
+
+func TestFloat64Wide(t *testing.T) {
+	// Not parallel: this measures allocation.
+	tie := new(big.Int).Lsh(big.NewInt(1), 1000)
+	tie.SetBit(tie, 947, 1)
+	above := new(big.Int).SetBit(new(big.Int).Set(tie), 3, 1)
+
+	got, exact := new(Decimal).ReuseInt(tie).Float64()
+	assert.Equal(t, math.Float64bits(0x1p1000), math.Float64bits(got))
+	assert.False(t, exact)
+
+	got, exact = new(Decimal).ReuseInt(above).Float64()
+	assert.Equal(t, math.Float64bits(0x1.0000000000001p1000), math.Float64bits(got))
+	assert.False(t, exact)
+
+	wideInt := new(big.Int).Lsh(big.NewInt(1), 800_000)
+	wide := new(Decimal).ReuseInt(wideInt.SetBit(wideInt, 0, 1))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range 100 {
+		wide.Float64()
+	}
+	runtime.ReadMemStats(&after)
+	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(1<<20))
 }
