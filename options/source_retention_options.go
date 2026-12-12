@@ -16,6 +16,7 @@ package options
 
 import (
 	"fmt"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -153,62 +154,171 @@ func stripSourceRetentionOptions[M proto.Message](
 	path sourcePath,
 	removedPaths *sourcePathTrie,
 ) (M, error) {
-	optionsRef := options.ProtoReflect()
-	// See if there are any options to strip.
-	var hasFieldToStrip bool
-	var numFieldsToKeep int
-	var err error
-	optionsRef.Range(func(field protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
-		fieldOpts, ok := field.Options().(*descriptorpb.FieldOptions)
-		if !ok {
-			err = fmt.Errorf("field options is unexpected type: got %T, want %T", field.Options(), fieldOpts)
-			return false
-		}
-		if fieldOpts.GetRetention() == descriptorpb.FieldOptions_RETENTION_SOURCE {
-			hasFieldToStrip = true
-		} else {
-			numFieldsToKeep++
-		}
-		return true
-	})
 	var zero M
+	newOptions, stripped, err := stripSourceRetentionFields(options.ProtoReflect(), path, removedPaths)
 	if err != nil {
 		return zero, err
 	}
-	if !hasFieldToStrip {
+	if !stripped {
 		return options, nil
 	}
-
-	if numFieldsToKeep == 0 {
+	if isEmptyMessage(newOptions) {
 		// Stripping the message would remove *all* options. In that case,
 		// we'll clear out the options by returning the zero value (i.e. nil).
 		removedPaths.addPath(path) // clear out all source locations, too
 		return zero, nil
 	}
-
-	// There is at least one option to remove. So we need to make a copy that does not have those options.
-	newOptions := optionsRef.New()
 	ret, ok := newOptions.Interface().(M)
 	if !ok {
 		return zero, fmt.Errorf("creating new message of same type resulted in unexpected type; got %T, want %T", newOptions.Interface(), zero)
 	}
-	optionsRef.Range(func(field protoreflect.FieldDescriptor, val protoreflect.Value) bool {
+	return ret, nil
+}
+
+// stripSourceRetentionFields returns a copy of msg without the fields whose
+// retention is source, descending into the messages held by the fields that are
+// kept. The second result is false if msg had nothing to strip, in which case
+// the first result is nil and the caller keeps msg as is.
+func stripSourceRetentionFields(
+	msg protoreflect.Message,
+	path sourcePath,
+	removedPaths *sourcePathTrie,
+) (protoreflect.Message, bool, error) {
+	if isEmptyMessage(msg) {
+		return nil, false, nil
+	}
+	newMsg := msg.New()
+	newMsg.SetUnknown(msg.GetUnknown())
+	var stripped bool
+	var err error
+	msg.Range(func(field protoreflect.FieldDescriptor, val protoreflect.Value) bool {
 		fieldOpts, ok := field.Options().(*descriptorpb.FieldOptions)
 		if !ok {
 			err = fmt.Errorf("field options is unexpected type: got %T, want %T", field.Options(), fieldOpts)
 			return false
 		}
-		if fieldOpts.GetRetention() != descriptorpb.FieldOptions_RETENTION_SOURCE {
-			newOptions.Set(field, val)
-		} else {
-			removedPaths.addPath(path.push(int32(field.Number())))
+		fieldPath := path.push(int32(field.Number()))
+		if fieldOpts.GetRetention() == descriptorpb.FieldOptions_RETENTION_SOURCE {
+			stripped = true
+			removedPaths.addPath(fieldPath)
+			return true
+		}
+		var newVal protoreflect.Value
+		var fieldStripped bool
+		newVal, fieldStripped, err = stripSourceRetentionFieldValue(newMsg, field, val, fieldPath, removedPaths)
+		switch {
+		case err != nil:
+			return false
+		case !fieldStripped:
+			newMsg.Set(field, val)
+		case newVal.IsValid():
+			stripped = true
+			newMsg.Set(field, newVal)
+		default:
+			// The field held an options message that stripping emptied out.
+			stripped = true
+			removedPaths.addPath(fieldPath)
 		}
 		return true
 	})
-	if err != nil {
-		return zero, err
+	if err != nil || !stripped {
+		return nil, false, err
 	}
-	return ret, nil
+	return newMsg, true, nil
+}
+
+// stripSourceRetentionFieldValue strips the fields whose retention is source
+// from the messages inside val, which belongs to field. The second result is
+// false if there was nothing to strip, in which case val is returned as is; an
+// invalid first result means field should be left unset.
+func stripSourceRetentionFieldValue(
+	newMsg protoreflect.Message,
+	field protoreflect.FieldDescriptor,
+	val protoreflect.Value,
+	path sourcePath,
+	removedPaths *sourcePathTrie,
+) (protoreflect.Value, bool, error) {
+	if field.Message() == nil {
+		// Only a message can hold a field whose retention is source.
+		return val, false, nil
+	}
+	switch {
+	case field.IsMap():
+		if field.MapValue().Message() == nil {
+			return val, false, nil
+		}
+		// Map entries have no stable index, so nothing stripped from inside one
+		// has a source location to remove.
+		newMap := newMsg.NewField(field).Map()
+		var stripped bool
+		var err error
+		val.Map().Range(func(key protoreflect.MapKey, entry protoreflect.Value) bool {
+			newEntry, entryStripped, entryErr := stripSourceRetentionFields(entry.Message(), nil, nil)
+			switch {
+			case entryErr != nil:
+				err = entryErr
+				return false
+			case entryStripped:
+				stripped = true
+				newMap.Set(key, protoreflect.ValueOfMessage(newEntry))
+			default:
+				newMap.Set(key, entry)
+			}
+			return true
+		})
+		if err != nil || !stripped {
+			return val, false, err
+		}
+		return protoreflect.ValueOfMap(newMap), true, nil
+	case field.IsList():
+		list := val.List()
+		newList := newMsg.NewField(field).List()
+		var stripped bool
+		for i := range list.Len() {
+			newElem, elemStripped, err := stripSourceRetentionFields(list.Get(i).Message(), path.push(int32(i)), removedPaths)
+			if err != nil {
+				return protoreflect.Value{}, false, err
+			}
+			if elemStripped {
+				stripped = true
+				newList.Append(protoreflect.ValueOfMessage(newElem))
+			} else {
+				newList.Append(list.Get(i))
+			}
+		}
+		if !stripped {
+			return val, false, nil
+		}
+		return protoreflect.ValueOfList(newList), true, nil
+	default:
+		newChild, stripped, err := stripSourceRetentionFields(val.Message(), path, removedPaths)
+		if err != nil || !stripped {
+			return val, false, err
+		}
+		if isOptionsMessage(val.Message().Descriptor()) && isEmptyMessage(newChild) {
+			// An options message that stripping emptied out is left unset.
+			return protoreflect.Value{}, true, nil
+		}
+		return protoreflect.ValueOfMessage(newChild), true, nil
+	}
+}
+
+// isEmptyMessage reports whether msg has nothing set at all.
+func isEmptyMessage(msg protoreflect.Message) bool {
+	empty := true
+	msg.Range(func(protoreflect.FieldDescriptor, protoreflect.Value) bool {
+		empty = false
+		return false
+	})
+	return empty && len(msg.GetUnknown()) == 0
+}
+
+// isOptionsMessage reports whether md is one of the options messages in
+// descriptor.proto, which are the only messages that are removed outright when
+// stripping leaves them empty.
+func isOptionsMessage(md protoreflect.MessageDescriptor) bool {
+	return strings.HasSuffix(string(md.Name()), "Options") &&
+		md.ParentFile().Path() == descriptorpb.File_google_protobuf_descriptor_proto.Path()
 }
 
 func stripSourceRetentionOptionsFromMessage(
