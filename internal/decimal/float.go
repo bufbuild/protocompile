@@ -138,6 +138,8 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 		fallthrough
 	default:
 		if z.base2() {
+			// Slow path: round the top 64 bits of the mantissa once. A float64
+			// keeps 53 of them, so the rest decide the rounding exactly.
 			top, shift := msb64(z.get())
 			if bigx.TrailingZeros(z.get()) < shift {
 				// Keep a set bit below the rounding bit for the bits dropped
