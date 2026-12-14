@@ -27,14 +27,16 @@ import (
 	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
 
-// Float64Digits is the number of significant mantissa digits that
-// [Decimal.ParseLimit] needs to keep for the value to round to the same
-// float64 as the exact value.
+// Float64Digits is a digit limit for [Decimal.ParseLimit] at which a parsed
+// value rounds to the same float64 as the exact input.
 //
-// Every boundary between rounding to adjacent float64 values has at most 768
-// significant decimal digits, so no such boundary lies strictly between the
-// first Float64Digits digits of a value and that prefix followed by any
-// further nonzero digits. In hex, it is far more than the 53 bits of a float64.
+// A midpoint between adjacent float64 values has at most 768 significant
+// decimal digits, and 800 leaves a margin. No midpoint lies strictly between
+// the kept digits and the same digits followed by a nonzero tail. Only whether
+// ParseLimit dropped nonzero digits matters.
+//
+// For hexadecimal floats, 800 digits are 3200 bits, far more than the 53-bit
+// significand of a float64.
 const Float64Digits = 800
 
 // Parse parses a decimal value from the given string, without losing precision.
@@ -61,12 +63,14 @@ func (z *Decimal) Parse(s string) (*Decimal, error) {
 }
 
 // ParseLimit is like [Decimal.Parse], but keeps at most maxDigits significant
-// mantissa digits, in time linear in the length of s.
+// mantissa digits. For a fixed maxDigits, it takes time linear in the length
+// of s.
 //
-// If any digit past those is nonzero, the dropped digits are replaced with a
-// single nonzero digit. With maxDigits of at least [Float64Digits], the result
-// rounds to the same float64 as the exact value, but [Decimal.IsInt],
-// [Decimal.Int] and formatting may differ from it.
+// If any dropped digit is nonzero, ParseLimit appends a single nonzero digit
+// in place of the dropped digits, so the mantissa may have maxDigits+1 digits.
+// When maxDigits is at least [Float64Digits], the result rounds to the same
+// float64 as the exact value. [Decimal.IsInt], [Decimal.Int] and formatted
+// output may still differ from the exact value.
 func (z *Decimal) ParseLimit(s string, maxDigits int) (*Decimal, error) {
 	if s == "" {
 		return z, syntaxf("empty input")

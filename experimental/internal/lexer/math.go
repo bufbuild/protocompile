@@ -31,8 +31,9 @@ type parseIntResult struct {
 // parseInt parses an integer into a uint64 or, on overflow, into a
 // [decimal.Decimal].
 //
-// The Decimal is exact unless digits is in base 10 and has more than
-// [decimal.Float64Digits] significant digits. Then it is approximate, see
+// Converting base 2, 8 or 16 to binary takes linear time, so that Decimal is
+// exact. Converting base 10 takes quadratic time, so a Decimal with more than
+// [decimal.Float64Digits] significant digits is approximate, see
 // [decimal.Decimal.ParseLimit].
 //
 // This function ignores any thousands separator underscores in digits.
