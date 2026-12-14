@@ -36,6 +36,7 @@ import (
 	"github.com/bufbuild/protocompile/experimental/source/length"
 	"github.com/bufbuild/protocompile/experimental/token"
 	"github.com/bufbuild/protocompile/experimental/token/keyword"
+	"github.com/bufbuild/protocompile/internal/decimal"
 	"github.com/bufbuild/protocompile/internal/golden"
 )
 
@@ -295,7 +296,7 @@ func TestLongNumbers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			lex := lexer.Lexer{OldStyleOctal: true}
+			lex := lexer.Lexer{OldStyleOctal: true, MaxNumberDigits: decimal.Float64Digits}
 			r := new(report.Report)
 			stream := lex.Lex(source.NewFile(tt.name, tt.in), r)
 			require.Empty(t, r.Diagnostics)
@@ -318,6 +319,38 @@ func TestLongNumbers(t *testing.T) {
 			if tt.int != nil {
 				assert.Zero(t, tt.int.Cmp(n.Value().Int(nil)))
 			}
+		})
+	}
+}
+
+func TestMaxNumberDigits(t *testing.T) {
+	t.Parallel()
+
+	digits := strings.Repeat("9", decimal.Float64Digits+1)
+	want, _ := new(big.Int).SetString(digits, 10)
+
+	for _, tt := range []struct {
+		name  string
+		max   int
+		exact bool
+	}{
+		{name: "unlimited", max: 0, exact: true},
+		{name: "limited", max: decimal.Float64Digits, exact: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			lex := lexer.Lexer{MaxNumberDigits: tt.max}
+			r := new(report.Report)
+			stream := lex.Lex(source.NewFile(tt.name, digits), r)
+			require.Empty(t, r.Diagnostics)
+
+			var n token.NumberToken
+			for tok := range stream.All() {
+				n = tok.AsNumber()
+				break
+			}
+			require.True(t, n.IsValid())
+			assert.Equal(t, tt.exact, want.Cmp(n.Value().Int(nil)) == 0)
 		})
 	}
 }

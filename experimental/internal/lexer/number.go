@@ -148,7 +148,12 @@ func lexNumber(l *lexer) token.Token {
 		return tok
 	}
 
-	result, ok := parseInt(digits, base)
+	maxDigits := l.MaxNumberDigits
+	if maxDigits <= 0 {
+		maxDigits = math.MaxInt
+	}
+
+	result, ok := parseInt(digits, base, maxDigits)
 	switch {
 	case !ok:
 		if l.scratchDec == nil {
@@ -177,7 +182,7 @@ func lexNumber(l *lexer) token.Token {
 				goto fail
 			}
 
-			v, err = v.ParseLimit(digits, decimal.Float64Digits)
+			v, err = v.ParseLimit(digits, maxDigits)
 
 		case 16:
 			if !hexFloat.MatchString(digits) {
@@ -189,7 +194,7 @@ func lexNumber(l *lexer) token.Token {
 			l.scratch = append(l.scratch, digits...)
 			digits := unsafex.StringAlias(l.scratch)
 
-			v, err = v.ParseLimit(digits, decimal.Float64Digits)
+			v, err = v.ParseLimit(digits, maxDigits)
 
 		default:
 			goto fail

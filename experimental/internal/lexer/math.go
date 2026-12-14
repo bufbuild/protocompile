@@ -33,11 +33,11 @@ type parseIntResult struct {
 //
 // Converting base 2, 8 or 16 to binary takes linear time, so that Decimal is
 // exact. Converting base 10 takes quadratic time, so a Decimal with more than
-// [decimal.Float64Digits] significant digits is approximate, see
+// maxDigits significant digits is approximate, see
 // [decimal.Decimal.ParseLimit].
 //
 // This function ignores any thousands separator underscores in digits.
-func parseInt(digits string, base byte) (result parseIntResult, ok bool) {
+func parseInt(digits string, base byte, maxDigits int) (result parseIntResult, ok bool) {
 	pow2 := bits.OnesCount8(base) == 1
 	var overflow bool
 	var exact *big.Int
@@ -75,7 +75,7 @@ func parseInt(digits string, base byte) (result parseIntResult, ok bool) {
 		if exact == nil {
 			continue
 		}
-		if sig > decimal.Float64Digits {
+		if sig > maxDigits {
 			exact = nil
 			continue
 		}
@@ -91,7 +91,7 @@ func parseInt(digits string, base byte) (result parseIntResult, ok bool) {
 	case exact != nil:
 		result.big = new(decimal.Decimal).ReuseInt(exact)
 	default:
-		result.big, _ = new(decimal.Decimal).ParseLimit(digits, decimal.Float64Digits)
+		result.big, _ = new(decimal.Decimal).ParseLimit(digits, maxDigits)
 	}
 	return result, true
 }
