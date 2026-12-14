@@ -105,7 +105,11 @@ func (w *Width) WriteString(text string) (int, error) {
 		// Handle unprintable characters. We render those as <U+NNNN>.
 		for next != "" {
 			pos, nextNonPrint, nonPrint := iterx.Find2(stringsx.Runes(next), func(_ int, r rune) bool {
-				return r == -1 || NonPrint(r)
+				// NonPrint treats \r as printable, because the lexer uses it to
+				// decide whether to warn about ASCII whitespace in a string
+				// literal. Writing one to a terminal moves the cursor back to
+				// the start of the line, so it has to be escaped here.
+				return r == -1 || r == '\r' || NonPrint(r)
 			})
 
 			if pos == -1 {
