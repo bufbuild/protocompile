@@ -31,10 +31,9 @@ type parseIntResult struct {
 // parseInt parses an integer into a uint64 or, on overflow, into a
 // [decimal.Decimal].
 //
-// Converting base 2, 8 or 16 to binary takes linear time, so that Decimal is
-// exact. Converting base 10 takes quadratic time, so a Decimal with more than
-// maxDigits significant digits is approximate, see
-// [decimal.Decimal.ParseLimit].
+// Bases 2, 8 and 16 convert to binary in linear time and are exact. Base 10
+// converts in quadratic time. A base 10 value with more than maxDigits
+// significant digits is approximate, see [decimal.Decimal.ParseLimit].
 //
 // This function ignores any thousands separator underscores in digits.
 func parseInt(digits string, base byte, maxDigits int) (result parseIntResult, ok bool) {

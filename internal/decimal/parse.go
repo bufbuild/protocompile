@@ -67,7 +67,7 @@ func (z *Decimal) Parse(s string) (*Decimal, error) {
 // of s.
 //
 // If any dropped digit is nonzero, ParseLimit appends a single nonzero digit
-// in place of the dropped digits, so the mantissa may have maxDigits+1 digits.
+// in place of the dropped digits. The mantissa then has maxDigits+1 digits.
 // When maxDigits is at least [Float64Digits], the result rounds to the same
 // float64 as the exact value. [Decimal.IsInt], [Decimal.Int] and formatted
 // output may still differ from the exact value.
