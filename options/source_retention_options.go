@@ -184,22 +184,22 @@ func stripSourceRetentionFields(
 	path sourcePath,
 	removedPaths *sourcePathTrie,
 ) (protoreflect.Message, bool, error) {
-	if isEmptyMessage(msg) {
-		return nil, false, nil
+	// Read-only pass first, so that the common case where there is nothing to
+	// strip allocates nothing.
+	hasFieldToStrip, err := hasSourceRetentionField(msg)
+	if err != nil || !hasFieldToStrip {
+		return nil, false, err
 	}
 	newMsg := msg.New()
 	newMsg.SetUnknown(msg.GetUnknown())
-	var stripped bool
-	var err error
 	msg.Range(func(field protoreflect.FieldDescriptor, val protoreflect.Value) bool {
-		fieldOpts, ok := field.Options().(*descriptorpb.FieldOptions)
-		if !ok {
-			err = fmt.Errorf("field options is unexpected type: got %T, want %T", field.Options(), fieldOpts)
+		var isSourceOnly bool
+		isSourceOnly, err = isSourceRetention(field)
+		if err != nil {
 			return false
 		}
 		fieldPath := path.push(int32(field.Number()))
-		if fieldOpts.GetRetention() == descriptorpb.FieldOptions_RETENTION_SOURCE {
-			stripped = true
+		if isSourceOnly {
 			removedPaths.addPath(fieldPath)
 			return true
 		}
@@ -212,19 +212,66 @@ func stripSourceRetentionFields(
 		case !fieldStripped:
 			newMsg.Set(field, val)
 		case newVal.IsValid():
-			stripped = true
 			newMsg.Set(field, newVal)
 		default:
 			// The field held an options message that stripping emptied out.
-			stripped = true
 			removedPaths.addPath(fieldPath)
 		}
 		return true
 	})
-	if err != nil || !stripped {
+	if err != nil {
 		return nil, false, err
 	}
 	return newMsg, true, nil
+}
+
+// hasSourceRetentionField reports whether msg has a field whose retention is
+// source, including inside the messages its other fields hold. It only reads
+// msg, so nothing is allocated for a message that has nothing to strip.
+func hasSourceRetentionField(msg protoreflect.Message) (bool, error) {
+	var found bool
+	var err error
+	msg.Range(func(field protoreflect.FieldDescriptor, val protoreflect.Value) bool {
+		found, err = isSourceRetention(field)
+		if err != nil || found {
+			return false
+		}
+		if field.Message() == nil {
+			// Only a message can hold a field whose retention is source.
+			return true
+		}
+		switch {
+		case field.IsMap():
+			if field.MapValue().Message() == nil {
+				return true
+			}
+			val.Map().Range(func(_ protoreflect.MapKey, entry protoreflect.Value) bool {
+				found, err = hasSourceRetentionField(entry.Message())
+				return err == nil && !found
+			})
+		case field.IsList():
+			list := val.List()
+			for i := range list.Len() {
+				found, err = hasSourceRetentionField(list.Get(i).Message())
+				if err != nil || found {
+					break
+				}
+			}
+		default:
+			found, err = hasSourceRetentionField(val.Message())
+		}
+		return err == nil && !found
+	})
+	return found, err
+}
+
+// isSourceRetention reports whether field is declared with source retention.
+func isSourceRetention(field protoreflect.FieldDescriptor) (bool, error) {
+	fieldOpts, ok := field.Options().(*descriptorpb.FieldOptions)
+	if !ok {
+		return false, fmt.Errorf("field options is unexpected type: got %T, want %T", field.Options(), fieldOpts)
+	}
+	return fieldOpts.GetRetention() == descriptorpb.FieldOptions_RETENTION_SOURCE, nil
 }
 
 // stripSourceRetentionFieldValue strips the fields whose retention is source
