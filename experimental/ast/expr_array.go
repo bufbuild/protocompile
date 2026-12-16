@@ -68,9 +68,9 @@ func (e ExprArray) Elements() Commas[ExprAny] {
 			func(_ int, c withComma[id.Dyn[ExprAny, ExprKind]]) ExprAny {
 				return id.WrapDyn(e.Context(), c.Value)
 			},
-			func(_ int, e ExprAny) withComma[id.Dyn[ExprAny, ExprKind]] {
-				e.Context().Nodes().panicIfNotOurs(e.Context())
-				return withComma[id.Dyn[ExprAny, ExprKind]]{Value: e.ID()}
+			func(_ int, elem ExprAny) withComma[id.Dyn[ExprAny, ExprKind]] {
+				e.Context().Nodes().panicIfNotOurs(elem.Context())
+				return withComma[id.Dyn[ExprAny, ExprKind]]{Value: elem.ID()}
 			},
 		),
 	}

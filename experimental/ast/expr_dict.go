@@ -72,9 +72,9 @@ func (e ExprDict) Elements() Commas[ExprField] {
 			func(_ int, c withComma[id.ID[ExprField]]) ExprField {
 				return id.Wrap(e.Context(), c.Value)
 			},
-			func(_ int, e ExprField) withComma[id.ID[ExprField]] {
-				e.Context().Nodes().panicIfNotOurs(e.Context())
-				return withComma[id.ID[ExprField]]{Value: e.ID()}
+			func(_ int, field ExprField) withComma[id.ID[ExprField]] {
+				e.Context().Nodes().panicIfNotOurs(field.Context())
+				return withComma[id.ID[ExprField]]{Value: field.ID()}
 			},
 		),
 	}
