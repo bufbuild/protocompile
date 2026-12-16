@@ -209,7 +209,6 @@ func parseTypeImpl(p *parser, c *token.Cursor, where taxa.Place, pathAfter bool)
 				token.Fuse(angles, c.Next())
 			}
 		} else {
-			// Skip the type arguments without recursing.
 			skipAngles(c, angles)
 		}
 		p.typeDepth--
@@ -238,8 +237,8 @@ func parseTypeImpl(p *parser, c *token.Cursor, where taxa.Place, pathAfter bool)
 		}
 	}
 
-	// Each modifier nests ty one level deeper, so drop any that would exceed
-	// the nesting limit.
+	// Each modifier nests ty one level deeper. Drop any that would exceed the
+	// nesting limit.
 	depth := p.typeDepth
 	for i, mod := range mods {
 		if !enterNested(p, &p.typeDepth, taxa.Type, mod) {

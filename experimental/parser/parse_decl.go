@@ -285,10 +285,10 @@ func parseDecl(p *parser, c *token.Cursor, in taxa.Noun) ast.DeclAny {
 func parseBody(p *parser, braces token.Token, in taxa.Noun) ast.DeclBody {
 	body := p.NewDeclBody(braces)
 	if p.bodyDepth >= internal.MaxExpressionNestingDepth {
-		// Valid files never nest bodies this deeply, so legalizing the
-		// enclosing declarations reports an error, such as the message nesting
-		// limit or a declaration that is not allowed in its parent. Skip the
-		// contents without recursing.
+		// Valid files never nest bodies this deeply. Legalizing the enclosing
+		// declarations reports an error, such as the message nesting limit or
+		// a declaration that is not allowed in its parent. Skip the contents
+		// without recursing.
 		return body
 	}
 	p.bodyDepth++
