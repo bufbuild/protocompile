@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+enum E {
+  ZERO = 0;
+  // Leading comment.
+  reserved = 1;
+  option = 2 [deprecated = true];
+  ONE = 3;
+}

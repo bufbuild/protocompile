@@ -1,0 +1,26 @@
+syntax = "proto2";
+
+package test;
+
+message M {
+    enum E {
+        ZERO = 0;
+        option = 1;
+        reserved = 2;
+    }
+}
+
+enum F {
+    ZERO = 0;
+    // Compact options do not change how the name is read.
+    reserved = 1 [deprecated = true];
+    option = 2 [deprecated = true];
+
+    // Labels and other keywords are valid enum value names.
+    optional = 3;
+    repeated = 4;
+    required = 5;
+    group = 6;
+    message = 7;
+    extensions = 8;
+}

@@ -461,9 +461,62 @@ func packageFor(dsc protoreflect.Descriptor) protoreflect.FullName {
 
 func isValidMap(mapField protoreflect.FieldDescriptor, mapEntry protoreflect.MessageDescriptor) bool {
 	return !mapField.IsExtension() &&
+		mapField.Kind() != protoreflect.GroupKind &&
 		mapEntry.Parent() == mapField.ContainingMessage() &&
 		mapField.Cardinality() == protoreflect.Repeated &&
 		string(mapEntry.Name()) == internal.MapEntry(string(mapField.Name()))
+}
+
+// validateMapEntries checks map entries in descriptor input, which may contain
+// anything. Later stages assume a map entry has a valid key and value.
+func (r *result) validateMapEntries(handler *reporter.Handler) error {
+	if r.AST() != nil {
+		return nil
+	}
+	return walk.Descriptors(r, func(d protoreflect.Descriptor) error {
+		fld, ok := d.(*fldDescriptor)
+		if !ok || !fld.IsMap() {
+			return nil
+		}
+		reason := invalidMapEntryReason(fld.Message())
+		if reason == "" {
+			return nil
+		}
+		file := r.FileNode()
+		node := r.FieldNode(fld.proto)
+		return handler.HandleErrorf(file.NodeInfo(node.FieldType()), "field %s: %s is not a valid map entry: %s", fld.fqn, fld.Message().FullName(), reason)
+	})
+}
+
+// invalidMapEntryReason mirrors the checks in protoc's ValidateMapEntry. It
+// returns an empty string if the entry is valid.
+func invalidMapEntryReason(entry protoreflect.MessageDescriptor) string {
+	switch {
+	case entry.Fields().Len() != 2:
+		return "it must have exactly two fields"
+	case entry.Messages().Len() != 0, entry.Enums().Len() != 0, entry.Extensions().Len() != 0:
+		return "it must not declare nested types or extensions"
+	case entry.ExtensionRanges().Len() != 0:
+		return "it must not declare extension ranges"
+	}
+	// protoc reads the key and value by position, not by number.
+	key, value := entry.Fields().Get(0), entry.Fields().Get(1)
+	switch {
+	case key.Number() != 1 || key.Name() != "key":
+		return `the first field must be named "key" with number 1`
+	case value.Number() != 2 || value.Name() != "value":
+		return `the second field must be named "value" with number 2`
+	case key.Cardinality() != protoreflect.Optional || value.Cardinality() != protoreflect.Optional:
+		return "key and value fields must be optional"
+	}
+	switch key.Kind() {
+	case protoreflect.EnumKind:
+		return "key cannot be an enum type"
+	case protoreflect.FloatKind, protoreflect.DoubleKind, protoreflect.BytesKind,
+		protoreflect.MessageKind, protoreflect.GroupKind:
+		return "key cannot be a float, double, bytes, or message type"
+	}
+	return ""
 }
 
 func resolveMethodTypes(m *mtdDescriptor, handler *reporter.Handler, scopes []scope, checkedCache []string) error {

@@ -1,0 +1,111 @@
+file:
+- name: "testdata/fields/keyword_types.proto"
+  package: "test"
+  message_type:
+  - name: "message"
+  - name: "enum"
+  - name: "oneof"
+  - name: "extend"
+  - name: "option"
+  - { name: "reserved", nested_type: [{ name: "X" }] }
+  - { name: "extensions", nested_type: [{ name: "X" }] }
+  - name: "group"
+  - name: "Foo"
+    field:
+    - name: "a"
+      number: 1
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.message"
+      oneof_index: 0
+      json_name: "a"
+    - name: "b"
+      number: 2
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.enum"
+      oneof_index: 0
+      json_name: "b"
+    - name: "c"
+      number: 3
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.oneof"
+      oneof_index: 0
+      json_name: "c"
+    - name: "d"
+      number: 4
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.extend"
+      oneof_index: 0
+      json_name: "d"
+    - name: "e"
+      number: 5
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.reserved.X"
+      oneof_index: 0
+      json_name: "e"
+    - name: "f"
+      number: 6
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.extensions.X"
+      oneof_index: 0
+      json_name: "f"
+    - name: "g"
+      number: 7
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.option"
+      json_name: "g"
+    - name: "h"
+      number: 8
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.option"
+      json_name: "h"
+    - name: "i"
+      number: 9
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.group"
+      json_name: "i"
+    - name: "j"
+      number: 10
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".test.group"
+      json_name: "j"
+    extension_range: [{ start: 100, end: 201 }]
+    oneof_decl: [{ name: "o" }]
+  extension:
+  - name: "k"
+    number: 100
+    label: LABEL_OPTIONAL
+    type: TYPE_MESSAGE
+    type_name: ".test.message"
+    extendee: ".test.Foo"
+    json_name: "k"
+  - name: "l"
+    number: 101
+    label: LABEL_OPTIONAL
+    type: TYPE_MESSAGE
+    type_name: ".test.option"
+    extendee: ".test.Foo"
+    json_name: "l"
+  - name: "m"
+    number: 102
+    label: LABEL_OPTIONAL
+    type: TYPE_MESSAGE
+    type_name: ".test.reserved.X"
+    extendee: ".test.Foo"
+    json_name: "m"
+  - name: "n"
+    number: 103
+    label: LABEL_OPTIONAL
+    type: TYPE_MESSAGE
+    type_name: ".test.extensions.X"
+    extendee: ".test.Foo"
+    json_name: "n"

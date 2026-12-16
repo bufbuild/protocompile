@@ -15,6 +15,8 @@
 package queries
 
 import (
+	"strings"
+
 	"github.com/bufbuild/protocompile/experimental/ast"
 	"github.com/bufbuild/protocompile/experimental/incremental"
 	"github.com/bufbuild/protocompile/experimental/ir"
@@ -97,10 +99,10 @@ func (i IR) Execute(t *incremental.Task) (*ir.File, error) {
 		path := lit.Text()
 		path = ir.CanonicalizeFilePath(path)
 
-		if lit.IsZero() {
+		if lit.IsZero() || !isLocalImportPath(path) {
 			// The import path is already legalized in [parser.legalizeImport()], if it is not
 			// a valid path, we just set a [incremental.ZeroQuery] so that we don't get a nil
-			// query for index j.
+			// query for index j. Lowering reports paths that escape the import root.
 			queries[j] = incremental.ZeroQuery[*ir.File]{}
 			continue
 		}
@@ -174,4 +176,11 @@ func (i IR) Execute(t *incremental.Task) (*ir.File, error) {
 
 	ir, _ := i.Session.Lower(file, t.Report(), importer)
 	return ir, nil
+}
+
+// isLocalImportPath reports whether a canonical import path stays within the
+// import root: it must not be empty, ".", absolute, or begin with "..".
+func isLocalImportPath(path string) bool {
+	return path != "" && path != "." && path != ".." &&
+		!strings.HasPrefix(path, "../") && !strings.HasPrefix(path, "/")
 }

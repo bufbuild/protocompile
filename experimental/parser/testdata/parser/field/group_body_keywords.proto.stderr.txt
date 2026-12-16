@@ -1,0 +1,78 @@
+warning: group syntax is deprecated
+  --> testdata/parser/field/group_body_keywords.proto:6:14
+   |
+ 6 |     optional group G = 1 {
+   |              ^^^^^
+   = note: group syntax is not available in proto3 or editions
+
+error: message field type cannot start with `reserved`
+  --> testdata/parser/field/group_body_keywords.proto:8:9
+   |
+ 8 |         reserved.X a = 2;
+   |         ^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `extensions`
+  --> testdata/parser/field/group_body_keywords.proto:9:9
+   |
+ 9 |         extensions.X b = 3;
+   |         ^^^^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `oneof`
+  --> testdata/parser/field/group_body_keywords.proto:10:9
+   |
+10 |         oneof.X c = 4;
+   |         ^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `enum`
+  --> testdata/parser/field/group_body_keywords.proto:11:9
+   |
+11 |         enum.X d = 5;
+   |         ^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `extend`
+  --> testdata/parser/field/group_body_keywords.proto:12:9
+   |
+12 |         extend.X e = 6;
+   |         ^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+warning: group syntax is deprecated
+  --> testdata/parser/field/group_body_keywords.proto:21:9
+   |
+21 |         group H = 10 {
+   |         ^^^^^
+   = note: group syntax is not available in proto3 or editions
+
+error: message field type cannot start with `message`
+  --> testdata/parser/field/group_body_keywords.proto:22:13
+   |
+22 |             message.X a = 11;
+   |             ^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+error: message field type cannot start with `option`
+  --> testdata/parser/field/group_body_keywords.proto:25:17
+   |
+25 |                 option.X c = 13;
+   |                 ^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+warning: group syntax is deprecated
+  --> testdata/parser/field/group_body_keywords.proto:33:14
+   |
+33 |     optional group J = 100 {
+   |              ^^^^^
+   = note: group syntax is not available in proto3 or editions
+
+error: message field type cannot start with `message`
+  --> testdata/parser/field/group_body_keywords.proto:34:9
+   |
+34 |         message.X a = 1;
+   |         ^^^^^^^
+   = help: use a fully-qualified type name, starting with `.`
+
+encountered 8 errors and 3 warnings

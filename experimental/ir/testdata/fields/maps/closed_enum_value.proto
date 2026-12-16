@@ -1,0 +1,19 @@
+syntax = "proto2";
+
+package test;
+
+enum NonZeroFirst {
+    ONE = 1;
+    ZERO = 0;
+}
+
+enum ZeroFirst {
+    Z_ZERO = 0;
+    Z_ONE = 1;
+}
+
+message M {
+    map<string, NonZeroFirst> bad = 1;
+    map<string, ZeroFirst> good = 2;
+    repeated NonZeroFirst list = 3;
+}

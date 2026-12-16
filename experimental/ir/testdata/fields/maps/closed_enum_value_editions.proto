@@ -1,0 +1,12 @@
+edition = "2023";
+
+package test;
+
+enum Closed {
+    option features.enum_type = CLOSED;
+    ONE = 1;
+}
+
+message M {
+    map<string, Closed> bad = 1;
+}

@@ -216,3 +216,22 @@ func transitive(f *ir.File) []imp {
 		return imp{path: i.File.Path(), public: i.Public, weak: i.Weak, visible: i.Visible}
 	}))
 }
+
+func TestCanonicalizeFilePath(t *testing.T) {
+	t.Parallel()
+	// Paths are slash-separated on every platform, so canonicalization must
+	// not depend on the OS: no UNC prefixes, volume names, or ".\" escapes.
+	tests := map[string]string{
+		"a.proto":              "a.proto",
+		"./a/b.proto":          "a/b.proto",
+		"a//b.proto":           "a/b.proto",
+		`a\b.proto`:            "a/b.proto",
+		"a/../c:x.proto":       "c:x.proto",
+		"//host/share/a.proto": "/host/share/a.proto",
+		`\\host\share\a.proto`: "/host/share/a.proto",
+		"x/../../secret.proto": "../secret.proto",
+	}
+	for in, want := range tests {
+		assert.Equal(t, want, ir.CanonicalizeFilePath(in), in)
+	}
+}

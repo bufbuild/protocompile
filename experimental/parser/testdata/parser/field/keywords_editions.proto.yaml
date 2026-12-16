@@ -1,0 +1,115 @@
+decls:
+- syntax: { kind: KIND_EDITION, value.literal.string_value: "2023" }
+- package.path.components: [{ ident: "test" }]
+- def:
+    kind: KIND_MESSAGE
+    name.components: [{ ident: "M" }]
+    body.decls:
+    - def:
+        name.components: [{ ident: "a" }]
+        type.path.components:
+        - ident: "message"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 1
+    - def:
+        name.components: [{ ident: "b" }]
+        type.path.components:
+        - ident: "option"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 2
+    - def:
+        name.components: [{ ident: "c" }]
+        type.path.components:
+        - ident: "reserved"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 3
+    - def:
+        name.components: [{ ident: "d" }]
+        type.path.components:
+        - ident: "extensions"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 4
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "e" }]
+        type.prefixed:
+          prefix: PREFIX_OPTIONAL
+          type.path.components: [{ ident: "X", separator: SEPARATOR_DOT }]
+        value.literal.int_value: 5
+    - def:
+        name.components: [{ ident: "f" }]
+        type.path.components:
+        - ident: "group"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 6
+    - def:
+        name.components: [{ ident: "f2" }]
+        type.path.components: [{ ident: "optional" }]
+        value.literal.int_value: 7
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "g" }]
+        type.path.components:
+        - { ident: "message", separator: SEPARATOR_DOT }
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 10
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "h" }]
+        type.path.components:
+        - { ident: "group", separator: SEPARATOR_DOT }
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 11
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "i" }]
+        type.path.components:
+        - ident: "test"
+        - { ident: "group", separator: SEPARATOR_DOT }
+        value.literal.int_value: 12
+    - def:
+        kind: KIND_ONEOF
+        name.components: [{ ident: "o" }]
+        body.decls:
+        - def:
+            kind: KIND_FIELD
+            name.components: [{ ident: "j" }]
+            type.path.components:
+            - ident: "message"
+            - { ident: "X", separator: SEPARATOR_DOT }
+            value.literal.int_value: 13
+        - def:
+            kind: KIND_FIELD
+            name.components: [{ ident: "k" }]
+            type.path.components: [{ ident: "enum" }]
+            value.literal.int_value: 14
+- def:
+    kind: KIND_EXTEND
+    name.components: [{ ident: "M" }]
+    body.decls:
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "l" }]
+        type.path.components:
+        - ident: "message"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 100
+    - def:
+        kind: KIND_FIELD
+        name.components: [{ ident: "m" }]
+        type.path.components:
+        - ident: "reserved"
+        - { ident: "X", separator: SEPARATOR_DOT }
+        value.literal.int_value: 101
+- def:
+    kind: KIND_ENUM
+    name.components: [{ ident: "E" }]
+    body.decls:
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "ZERO" }]
+        value.literal.int_value: 0
+    - def:
+        name.components: [{ ident: "reserved" }]
+        value.literal.int_value: 1
+    - def: { name.components: [{ ident: "option" }], value.literal.int_value: 2 }
