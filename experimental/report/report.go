@@ -398,7 +398,7 @@ func (r *Report) AppendFromProto(deserialize func(proto.Message) error) error {
 
 		var havePrimary bool
 		for j, snip := range dProto.Annotations {
-			if int(snip.File) >= len(proto.Files) {
+			if uint64(snip.File) >= uint64(len(proto.Files)) {
 				return fmt.Errorf(
 					"protocompile/report: invalid file index for diagnostic[%d].annotation[%d]: %d",
 					i, j, snip.File,
@@ -406,8 +406,9 @@ func (r *Report) AppendFromProto(deserialize func(proto.Message) error) error {
 			}
 
 			file := files[snip.File]
-			if int(snip.Start) >= len(file.Text()) ||
-				int(snip.End) > len(file.Text()) ||
+			textLen := uint64(len(file.Text()))
+			if uint64(snip.Start) >= textLen ||
+				uint64(snip.End) > textLen ||
 				snip.Start > snip.End {
 				return fmt.Errorf(
 					"protocompile/report: out-of-bounds span for diagnostic[%d].annotation[%d]: [%d:%d]",
@@ -425,7 +426,16 @@ func (r *Report) AppendFromProto(deserialize func(proto.Message) error) error {
 				primary:   snip.Primary,
 				pageBreak: snip.PageBreak,
 			}
-			for _, edit := range snip.Edits {
+			for k, edit := range snip.Edits {
+				// Edit offsets are relative to the snippet, and the renderer
+				// slices the snippet's text with them.
+				if edit.End > snip.End-snip.Start || edit.Start > edit.End {
+					return fmt.Errorf(
+						"protocompile/report: out-of-bounds edit for diagnostic[%d].annotation[%d].edit[%d]: [%d:%d]",
+						i, j, k, edit.Start, edit.End,
+					)
+				}
+
 				snippet.edits = append(snippet.edits, Edit{
 					Start:   int(edit.Start),
 					End:     int(edit.End),
