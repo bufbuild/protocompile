@@ -136,8 +136,13 @@ func (p *printer) printDef(decl ast.DeclDef, gap gapStyle) {
 // whatever tokens it has, in declaration order. This preserves source text
 // for parse-error artifacts rather than silently dropping them.
 func (p *printer) printInvalidDef(decl ast.DeclDef, gap gapStyle) {
+	// Enum values have no types. Its name starts the declaration.
+	nameGap := gapSpace
+	if decl.Type().IsZero() {
+		nameGap = gap
+	}
 	p.printType(decl.Type(), gap)
-	p.printPath(decl.Name(), gapSpace)
+	p.printPath(decl.Name(), nameGap)
 	p.printSignature(decl.Signature())
 	if !decl.Equals().IsZero() {
 		p.printToken(decl.Equals(), gapSpace)

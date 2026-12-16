@@ -28,8 +28,8 @@ enum E {
     reserved 7, 8 to max;
     reserved max to max;
 
-    reserved = 100;
-    reserved "reserved", "unused";
+    RESERVED = 100;
+    reserved "RESERVED", "unused";
 }
 
 enum Z {

@@ -1,0 +1,25 @@
+error: enum value cannot be named `option`
+  --> testdata/parser/enum/keywords_nested.proto:8:9
+   |
+ 8 |         option = 1;
+   |         ^^^^^^
+
+error: enum value cannot be named `reserved`
+  --> testdata/parser/enum/keywords_nested.proto:9:9
+   |
+ 9 |         reserved = 2;
+   |         ^^^^^^^^
+
+error: enum value cannot be named `reserved`
+  --> testdata/parser/enum/keywords_nested.proto:16:5
+   |
+16 |     reserved = 1 [deprecated = true];
+   |     ^^^^^^^^
+
+error: enum value cannot be named `option`
+  --> testdata/parser/enum/keywords_nested.proto:17:5
+   |
+17 |     option = 2 [deprecated = true];
+   |     ^^^^^^
+
+encountered 4 errors

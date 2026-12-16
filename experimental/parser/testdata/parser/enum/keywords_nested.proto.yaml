@@ -1,0 +1,65 @@
+decls:
+- syntax: { kind: KIND_SYNTAX, value.literal.string_value: "proto2" }
+- package.path.components: [{ ident: "test" }]
+- def:
+    kind: KIND_MESSAGE
+    name.components: [{ ident: "M" }]
+    body.decls:
+    - def:
+        kind: KIND_ENUM
+        name.components: [{ ident: "E" }]
+        body.decls:
+        - def:
+            kind: KIND_ENUM_VALUE
+            name.components: [{ ident: "ZERO" }]
+            value.literal.int_value: 0
+        - def:
+            name.components: [{ ident: "option" }]
+            value.literal.int_value: 1
+        - def:
+            name.components: [{ ident: "reserved" }]
+            value.literal.int_value: 2
+- def:
+    kind: KIND_ENUM
+    name.components: [{ ident: "F" }]
+    body.decls:
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "ZERO" }]
+        value.literal.int_value: 0
+    - def:
+        name.components: [{ ident: "reserved" }]
+        value.literal.int_value: 1
+        options.entries:
+        - path.components: [{ ident: "deprecated" }]
+          value.path.components: [{ ident: "true" }]
+    - def:
+        name.components: [{ ident: "option" }]
+        value.literal.int_value: 2
+        options.entries:
+        - path.components: [{ ident: "deprecated" }]
+          value.path.components: [{ ident: "true" }]
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "optional" }]
+        value.literal.int_value: 3
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "repeated" }]
+        value.literal.int_value: 4
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "required" }]
+        value.literal.int_value: 5
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "group" }]
+        value.literal.int_value: 6
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "message" }]
+        value.literal.int_value: 7
+    - def:
+        kind: KIND_ENUM_VALUE
+        name.components: [{ ident: "extensions" }]
+        value.literal.int_value: 8

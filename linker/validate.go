@@ -127,6 +127,15 @@ func (r *result) validateField(fld protoreflect.FieldDescriptor, handler *report
 			}
 		}
 	}
+	if fd.IsMap() {
+		if enum := fd.MapValue().Enum(); enum != nil && enum.Values().Len() > 0 && enum.Values().Get(0).Number() != 0 {
+			file := r.FileNode()
+			info := file.NodeInfo(r.FieldNode(fd.proto).FieldType())
+			if err := handler.HandleErrorf(info, "map field %s: value enum %s must define 0 as its first value", fd.fqn, enum.FullName()); err != nil {
+				return err
+			}
+		}
+	}
 	if fd.HasDefault() && !fd.HasPresence() {
 		span := r.findScalarOptionSpan(r.FieldNode(fd.proto), "default")
 		err := handler.HandleErrorf(span, "default value is not allowed on fields with implicit presence")

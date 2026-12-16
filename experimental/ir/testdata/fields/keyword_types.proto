@@ -1,0 +1,42 @@
+//% descriptor: true
+syntax = "proto2";
+
+package test;
+
+// Types named after keywords that start a statement in a message body.
+message message {}
+message enum {}
+message oneof {}
+message extend {}
+message option {}
+message reserved { message X {} }
+message extensions { message X {} }
+message group {}
+
+message Foo {
+    extensions 100 to 200;
+
+    // Inside a oneof, only `option` and labels start something else.
+    oneof o {
+        message a = 1;
+        enum b = 2;
+        oneof c = 3;
+        extend d = 4;
+        reserved.X e = 5;
+        extensions.X f = 6;
+    }
+
+    // A leading `.` or a label makes any keyword a type name.
+    optional .test.option g = 7;
+    optional option h = 8;
+    optional .test.group i = 9;
+    optional test.group j = 10;
+}
+
+// Inside an extend, only labels and `group` are special.
+extend Foo {
+    optional message k = 100;
+    optional .test.option l = 101;
+    optional reserved.X m = 102;
+    optional extensions.X n = 103;
+}

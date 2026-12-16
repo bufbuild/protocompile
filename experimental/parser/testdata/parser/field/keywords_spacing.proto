@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package test;
+
+message M {
+    // Whitespace and comments between the keyword and the `.` do not change
+    // how the keyword is read.
+    message .X a = 1;
+    option . X b = 2;
+    message/*c*/.X c = 3;
+    reserved
+        .X d = 4;
+
+    // Map types are not checked for leading keywords, except for `group`.
+    map<string, message.X> e = 5;
+    map<string, option.X> f = 6;
+    map<string, optional.X> g = 7;
+    map<group, int32> h = 8;
+    map<string, group.X> i = 9;
+    map<string, .group> j = 10;
+}
