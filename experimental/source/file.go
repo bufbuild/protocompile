@@ -54,9 +54,9 @@ type File struct {
 // on the same line. Lines no longer than this have no checkpoints.
 const checkpointStride = 256
 
-// checkpoint records the column of an offset on a long line in each unit, so
-// that computing a location only needs to measure the text after the nearest
-// preceding checkpoint, rather than everything since the start of the line.
+// checkpoint records the column of an offset on a long line in each unit.
+// Computing a location only needs to measure the text after the nearest
+// preceding checkpoint, not everything since the start of the line.
 type checkpoint struct {
 	offset, runes, utf16 int
 	// Terminal width with and without escaping non-printable characters.
@@ -348,8 +348,8 @@ func (f *File) buildCheckpoints() {
 		escaped := unicodex.Width{EscapeNonPrint: true}
 		for next := start + checkpointStride; next < end; next++ {
 			// Only place checkpoints between two ASCII bytes other than \r\n.
-			// That is always a grapheme cluster boundary, so measuring the
-			// line in two pieces gives the same column as measuring it whole.
+			// That is always a grapheme cluster boundary. Measuring the line
+			// in two pieces there gives the same column as measuring it whole.
 			if text[next-1] >= utf8.RuneSelf || text[next] >= utf8.RuneSelf ||
 				(text[next-1] == '\r' && text[next] == '\n') {
 				continue

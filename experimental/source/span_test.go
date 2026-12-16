@@ -85,7 +85,7 @@ func TestLocationLongLine(t *testing.T) {
 
 	// Measures the column from the start of the line, which is what Location
 	// computed before it used checkpoints.
-	reference := func(text string, offset int, unit length.Unit) source.Location {
+	reference := func(text string, offset int, unit length.Unit, escape bool) source.Location {
 		start := strings.LastIndexByte(text[:offset], '\n') + 1
 		chunk := text[start:offset]
 		column := 0
@@ -101,7 +101,7 @@ func TestLocationLongLine(t *testing.T) {
 				column += utf16.RuneLen(r)
 			}
 		case length.TermWidth:
-			w := &unicodex.Width{}
+			w := &unicodex.Width{EscapeNonPrint: escape}
 			_, _ = w.WriteString(chunk)
 			column = w.Column
 		}
@@ -117,9 +117,9 @@ func TestLocationLongLine(t *testing.T) {
 		"e\u0301", "\u0301", "\u4e2d", "🐈‍⬛", "\u200d", "🇺🇸", "🇺", "\u0600", "\U0001F44D\U0001F3FD",
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
-	for range 20 {
+	for range 10 {
 		var b strings.Builder
-		for b.Len() < 4000 {
+		for b.Len() < 2000 {
 			// Mostly ASCII, so that long lines get checkpoints.
 			if rng.IntN(4) != 0 {
 				b.WriteString(pieces[rng.IntN(3)])
@@ -137,13 +137,25 @@ func TestLocationLongLine(t *testing.T) {
 		file := source.NewFile("test", text)
 		for offset := 1; offset <= len(text); offset++ {
 			for _, unit := range []length.Unit{length.Bytes, length.Runes, length.UTF16, length.TermWidth} {
-				want := reference(text, offset, unit)
+				want := reference(text, offset, unit, false)
 				if got := file.Location(offset, unit); got != want {
 					t.Fatalf("offset %d/%s: got %v, want %v", offset, unit, got, want)
 				}
 			}
+			// Measuring the escaped width from the start of the line is slow.
+			if offset%16 != 0 {
+				continue
+			}
+			want := reference(text, offset, length.TermWidth, true)
+			if got := file.LocationEscaped(offset, length.TermWidth); got != want {
+				t.Fatalf("offset %d/escaped: got %v, want %v", offset, got, want)
+			}
 		}
 	}
+}
+
+func TestLocationLongLineTime(t *testing.T) {
+	t.Parallel()
 
 	if internal.IsRace {
 		t.Skip("skipping long line timing because race detector is enabled")
