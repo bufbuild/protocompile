@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -94,6 +95,7 @@ func TestStripSourceOnlyOptions(t *testing.T) {
 	listVal.Append(protoreflect.ValueOfString("bar"))
 	options.Set(extUnknownRetention.TypeDescriptor(), protoreflect.ValueOfList(listVal))
 	options.Set(extRuntimeRetention.TypeDescriptor(), protoreflect.ValueOfBytes([]byte("xyz")))
+	options.SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 20000, protowire.VarintType), 1))
 	// The above will be retained, so create a copy now to serve as the expected result.
 	optionsAfterStrip := proto.Clone(options.Interface())
 	// The below option will get stripped because it's retention policy is source.
@@ -677,6 +679,126 @@ func TestStripOptionsFromAll(t *testing.T) {
 	}
 	_, _, err = stripOptionsFromAll(vals, updateFunc, nil, nil)
 	require.ErrorIs(t, err, errInvalid)
+}
+
+func TestStripSourceOnlyOptionsInsideMessageValue(t *testing.T) {
+	t.Parallel()
+	optsFileProto := &descriptorpb.FileDescriptorProto{
+		Name:       proto.String("opts.proto"),
+		Package:    proto.String("foo.bar"),
+		Dependency: []string{"google/protobuf/descriptor.proto"},
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("Nested"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:     proto.String("retained"),
+						Number:   proto.Int32(1),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName: proto.String("retained"),
+					},
+					{
+						Name:     proto.String("source_only"),
+						Number:   proto.Int32(2),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName: proto.String("sourceOnly"),
+						Options: &descriptorpb.FieldOptions{
+							Retention: descriptorpb.FieldOptions_RETENTION_SOURCE.Enum(),
+						},
+					},
+				},
+			},
+		},
+		Extension: []*descriptorpb.FieldDescriptorProto{
+			{
+				Extendee: proto.String(".google.protobuf.FileOptions"),
+				Name:     proto.String("nested"),
+				Number:   proto.Int32(10000),
+				Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+				Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+				TypeName: proto.String(".foo.bar.Nested"),
+			},
+			{
+				Extendee: proto.String(".google.protobuf.FileOptions"),
+				Name:     proto.String("rep_nested"),
+				Number:   proto.Int32(10001),
+				Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+				Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+				TypeName: proto.String(".foo.bar.Nested"),
+			},
+		},
+	}
+	optsFile, err := protodesc.NewFile(optsFileProto, protoregistry.GlobalFiles)
+	require.NoError(t, err)
+	nestedMsg := optsFile.Messages().ByName("Nested")
+	extNested := dynamicpb.NewExtensionType(optsFile.Extensions().ByName("nested"))
+	extRepNested := dynamicpb.NewExtensionType(optsFile.Extensions().ByName("rep_nested"))
+
+	newNested := func(sourceOnly bool) protoreflect.Message {
+		msg := dynamicpb.NewMessage(nestedMsg)
+		msg.Set(nestedMsg.Fields().ByNumber(1), protoreflect.ValueOfString("abc"))
+		if sourceOnly {
+			msg.Set(nestedMsg.Fields().ByNumber(2), protoreflect.ValueOfString("xyz"))
+		}
+		return msg
+	}
+	newFileOptions := func(sourceOnly bool) *descriptorpb.FileOptions {
+		opts := &descriptorpb.FileOptions{
+			// A feature whose retention is source, nested inside the features
+			// message, which is itself retained.
+			Features: &descriptorpb.FeatureSet{},
+		}
+		if sourceOnly {
+			opts.Features.EnforceNamingStyle = descriptorpb.FeatureSet_STYLE_LEGACY.Enum()
+		}
+		optsRef := opts.ProtoReflect()
+		optsRef.Set(extNested.TypeDescriptor(), protoreflect.ValueOfMessage(newNested(sourceOnly)))
+		list := extRepNested.New().List()
+		list.Append(protoreflect.ValueOfMessage(newNested(sourceOnly)))
+		list.Append(protoreflect.ValueOfMessage(newNested(false)))
+		optsRef.Set(extRepNested.TypeDescriptor(), protoreflect.ValueOfList(list))
+		return opts
+	}
+
+	beforeFile := &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("foo.proto"),
+		Options: newFileOptions(true),
+		SourceCodeInfo: &descriptorpb.SourceCodeInfo{
+			Location: []*descriptorpb.SourceCodeInfo_Location{
+				{Path: []int32{tags.File_Options, tags.FileOptions_Features}},
+				{Path: []int32{tags.File_Options, tags.FileOptions_Features, tags.FeatureSet_EnforceNamingStyle}},
+				{Path: []int32{tags.File_Options, 10000}},
+				{Path: []int32{tags.File_Options, 10000, 1}},
+				{Path: []int32{tags.File_Options, 10000, 2}},
+				{Path: []int32{tags.File_Options, 10001, 0}},
+				{Path: []int32{tags.File_Options, 10001, 0, 1}},
+				{Path: []int32{tags.File_Options, 10001, 0, 2}},
+				{Path: []int32{tags.File_Options, 10001, 1}},
+				{Path: []int32{tags.File_Options, 10001, 1, 1}},
+			},
+		},
+	}
+	afterFile := &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("foo.proto"),
+		Options: newFileOptions(false),
+		SourceCodeInfo: &descriptorpb.SourceCodeInfo{
+			Location: []*descriptorpb.SourceCodeInfo_Location{
+				{Path: []int32{tags.File_Options, tags.FileOptions_Features}},
+				{Path: []int32{tags.File_Options, 10000}},
+				{Path: []int32{tags.File_Options, 10000, 1}},
+				{Path: []int32{tags.File_Options, 10001, 0}},
+				{Path: []int32{tags.File_Options, 10001, 0, 1}},
+				{Path: []int32{tags.File_Options, 10001, 1}},
+				{Path: []int32{tags.File_Options, 10001, 1, 1}},
+			},
+		},
+	}
+
+	actualFile, err := StripSourceRetentionOptionsFromFile(beforeFile)
+	require.NoError(t, err)
+	require.Empty(t, cmp.Diff(afterFile, actualFile, protocmp.Transform()))
 }
 
 func combineAll[T any](slices ...[]T) []T {
