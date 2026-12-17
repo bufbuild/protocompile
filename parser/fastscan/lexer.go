@@ -21,6 +21,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // This file contains a streaming lexer. The lexer in the parser package loads the
@@ -378,7 +379,7 @@ func (l *lexer) readStringLiteral(quote rune) string {
 						buf.WriteRune(r)
 					}
 				} else {
-					buf.WriteRune(rune(i))
+					l.writeCodePoint(buf, rune(i))
 				}
 			case 'U':
 				// long unicode escape
@@ -402,7 +403,7 @@ func (l *lexer) readStringLiteral(quote rune) string {
 						buf.WriteRune(r)
 					}
 				} else {
-					buf.WriteRune(rune(i))
+					l.writeCodePoint(buf, rune(i))
 				}
 			case 'a':
 				buf.WriteByte('\a')
@@ -436,6 +437,64 @@ func (l *lexer) readStringLiteral(quote rune) string {
 		}
 	}
 	return buf.String()
+}
+
+// UTF-16 encodes the code points above the basic multilingual plane as a pair
+// of surrogates, which protoc lets a string literal spell as two \u escapes.
+const (
+	minHeadSurrogate  = 0xd800
+	maxHeadSurrogate  = 0xdbff
+	minTrailSurrogate = 0xdc00
+	maxTrailSurrogate = 0xdfff
+)
+
+// writeCodePoint writes the code point named by a \u or \U escape to buf,
+// combining a head surrogate with a trail surrogate escape that follows it
+// into the single code point that pair encodes, like protoc does.
+func (l *lexer) writeCodePoint(buf *bytes.Buffer, r rune) {
+	if r >= minHeadSurrogate && r <= maxHeadSurrogate {
+		if trail, ok := l.readTrailSurrogate(); ok {
+			r = utf16.DecodeRune(r, trail)
+		}
+	}
+	buf.WriteRune(r)
+}
+
+// readTrailSurrogate reads a \u escape naming a UTF-16 trail surrogate. The
+// input is left where it was if it does not begin with one.
+func (l *lexer) readTrailSurrogate() (rune, bool) {
+	read := make([]rune, 0, 6) // `\`, `u`, and four hex digits
+	backUp := func() (rune, bool) {
+		for i := len(read) - 1; i >= 0; i-- {
+			l.input.unreadRune(read[i])
+		}
+		return 0, false
+	}
+
+	for _, want := range []rune{'\\', 'u'} {
+		c, err := l.input.readRune()
+		if err != nil {
+			return backUp()
+		}
+		read = append(read, c)
+		if c != want {
+			return backUp()
+		}
+	}
+	u := make([]rune, 4)
+	for i := range u {
+		c, err := l.input.readRune()
+		if err != nil {
+			return backUp()
+		}
+		read = append(read, c)
+		u[i] = c
+	}
+	c, err := strconv.ParseInt(string(u), 16, 32)
+	if err != nil || c < minTrailSurrogate || c > maxTrailSurrogate {
+		return backUp()
+	}
+	return rune(c), true
 }
 
 func (l *lexer) skipToEndOfLineComment() {

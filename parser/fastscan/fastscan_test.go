@@ -49,6 +49,17 @@ func TestScan(t *testing.T) {
 			expectedPackage: "abc.xyz",
 		},
 		{
+			name: "surrogate pair in import path",
+			input: `syntax = "proto2";
+				package abc.xyz;
+				import "foo/\ud83d\ude00.proto";
+			`,
+			expectedImports: []Import{
+				{Path: "foo/\U0001f600.proto"},
+			},
+			expectedPackage: "abc.xyz",
+		},
+		{
 			name: "out of order",
 			input: `syntax = "proto2";
 				import "foo/bar/baz.proto";
