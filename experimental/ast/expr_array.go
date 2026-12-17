@@ -65,8 +65,8 @@ func (e ExprArray) Elements() Commas[ExprAny] {
 		file: e.Context(),
 		SliceInserter: seq.NewSliceInserter(
 			&e.Raw().args,
-			func(_ int, c withComma[id.Dyn[ExprAny, ExprKind]]) ExprAny {
-				return id.WrapDyn(e.Context(), c.Value)
+			func(_ int, entry withComma[id.Dyn[ExprAny, ExprKind]]) ExprAny {
+				return id.WrapDyn(e.Context(), entry.Value)
 			},
 			func(_ int, elem ExprAny) withComma[id.Dyn[ExprAny, ExprKind]] {
 				e.Context().Nodes().panicIfNotOurs(elem.Context())

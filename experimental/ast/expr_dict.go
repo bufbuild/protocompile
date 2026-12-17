@@ -69,8 +69,8 @@ func (e ExprDict) Elements() Commas[ExprField] {
 		file: e.Context(),
 		SliceInserter: seq.NewSliceInserter(
 			&e.Raw().fields,
-			func(_ int, c withComma[id.ID[ExprField]]) ExprField {
-				return id.Wrap(e.Context(), c.Value)
+			func(_ int, entry withComma[id.ID[ExprField]]) ExprField {
+				return id.Wrap(e.Context(), entry.Value)
 			},
 			func(_ int, field ExprField) withComma[id.ID[ExprField]] {
 				e.Context().Nodes().panicIfNotOurs(field.Context())
