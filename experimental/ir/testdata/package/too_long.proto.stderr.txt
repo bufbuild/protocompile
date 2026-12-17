@@ -1,0 +1,12 @@
+error: path in `package` declaration is too large
+  --> testdata/package/too_long.proto:4:9
+   |
+ 4 |   package thispathhas102components
+   |  ________^
+...  /
+13 | |     .a.a.a.a.a.a.a.a.a.a
+14 | |     .a.a.a.a.a.a.a.a.a.a.x;
+   | \__________________________^
+   = note: Protobuf imposes a limit of 101 components here
+
+encountered 1 error
