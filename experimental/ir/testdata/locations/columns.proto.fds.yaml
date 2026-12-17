@@ -1,0 +1,27 @@
+file:
+- name: "testdata/locations/columns.proto"
+  package: "test"
+  message_type:
+  - name: "M"
+    field:
+    - name: "tabbed"
+      number: 1
+      label: LABEL_OPTIONAL
+      type: TYPE_INT32
+      json_name: "tabbed"
+    - name: "mixed"
+      number: 2
+      label: LABEL_OPTIONAL
+      type: TYPE_INT32
+      json_name: "mixed"
+    - name: "s"
+      number: 3
+      label: LABEL_OPTIONAL
+      type: TYPE_STRING
+      json_name: "éé"
+    - name: "after"
+      number: 4
+      label: LABEL_OPTIONAL
+      type: TYPE_INT32
+      json_name: "after"
+  syntax: "proto3"
