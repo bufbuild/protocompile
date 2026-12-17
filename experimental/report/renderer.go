@@ -482,6 +482,11 @@ func (r *renderer) window(w *window) (needsTrailingBreak bool) {
 	}
 
 	lines := strings.Split(w.file.Text()[w.offsets[0]:w.offsets[1]], "\n")
+	for i, line := range lines {
+		// The carriage return of a CRLF line ending is not part of the line's
+		// content, so drop it rather than escaping it as <U+000D>.
+		lines[i] = strings.TrimSuffix(line, "\r")
+	}
 	// Populate ancillary info for each line.
 	info := make([]lineInfo, len(lines))
 
