@@ -20,16 +20,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/bufbuild/protocompile"
@@ -633,4 +636,94 @@ func TestInterpretOptionsFeatureLifetimeWarnings(t *testing.T) {
 	}
 	sort.Strings(warnings)
 	assert.Equal(t, expectedWarnings, warnings)
+}
+
+func TestStripSourceRetentionOptionsFromNestedMessages(t *testing.T) {
+	t.Parallel()
+	sources := map[string]string{
+		"value.proto": `
+			edition = "2023";
+			package test;
+			import "google/protobuf/descriptor.proto";
+			message Value {
+				string keep = 1;
+				string drop = 2 [retention = RETENTION_SOURCE];
+				Value child = 3;
+				repeated Value list = 4;
+				map<string, Value> map = 5;
+				Value group = 6 [features.message_encoding = DELIMITED];
+				google.protobuf.FieldOptions options = 7;
+			}
+			extend google.protobuf.FileOptions {
+				Value value = 50000;
+			}
+			extend google.protobuf.FieldOptions {
+				string source = 50000 [retention = RETENTION_SOURCE];
+			}`,
+		"before.proto": `
+			edition = "2023";
+			import "value.proto";
+			option (test.value) = {
+				keep: "a"
+				drop: "b"
+				child { drop: "c" }
+				list { keep: "d" }
+				list { keep: "e" drop: "f" child { keep: "g" drop: "h" } }
+				map { key: "i" value { keep: "j" drop: "k" } }
+				map { key: "l" value { keep: "m" } }
+				group { keep: "n" drop: "o" }
+				options { [test.source]: "p" }
+			};`,
+		// A message that stripping empties stays set, unless it is an options
+		// message of descriptor.proto.
+		"after.proto": `
+			edition = "2023";
+			import "value.proto";
+			option (test.value) = {
+				keep: "a"
+				child {}
+				list { keep: "d" }
+				list { keep: "e" child { keep: "g" } }
+				map { key: "i" value { keep: "j" } }
+				map { key: "l" value { keep: "m" } }
+				group { keep: "n" }
+			};`,
+	}
+	compiler := protocompile.Compiler{
+		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+			Accessor: protocompile.SourceAccessorFromMap(sources),
+		}),
+		SourceInfoMode: protocompile.SourceInfoExtraOptionLocations,
+	}
+	files, err := compiler.Compile(t.Context(), "before.proto", "after.proto")
+	require.NoError(t, err)
+	before := protoutil.ProtoFromFileDescriptor(files[0])
+	after := protoutil.ProtoFromFileDescriptor(files[1])
+
+	stripped, err := options.StripSourceRetentionOptionsFromFile(before)
+	require.NoError(t, err)
+	require.Empty(t, cmp.Diff(after.GetOptions(), stripped.GetOptions(), protocmp.Transform()))
+
+	unchanged, err := options.StripSourceRetentionOptionsFromFile(stripped)
+	require.NoError(t, err)
+	require.Same(t, stripped, unchanged)
+
+	// Locations inside a map entry stay. A map has no order to index them by.
+	var removed [][]int32
+	for _, loc := range before.GetSourceCodeInfo().GetLocation() {
+		if !slices.ContainsFunc(stripped.GetSourceCodeInfo().GetLocation(), func(kept *descriptorpb.SourceCodeInfo_Location) bool {
+			return slices.Equal(kept.GetPath(), loc.GetPath())
+		}) {
+			removed = append(removed, loc.GetPath())
+		}
+	}
+	require.Equal(t, [][]int32{
+		{8, 50000, 2},
+		{8, 50000, 3, 2},
+		{8, 50000, 4, 1, 2},
+		{8, 50000, 4, 1, 3, 2},
+		{8, 50000, 6, 2},
+		{8, 50000, 7},
+		{8, 50000, 7, 50000},
+	}, removed)
 }

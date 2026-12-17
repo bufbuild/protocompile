@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -94,6 +95,7 @@ func TestStripSourceOnlyOptions(t *testing.T) {
 	listVal.Append(protoreflect.ValueOfString("bar"))
 	options.Set(extUnknownRetention.TypeDescriptor(), protoreflect.ValueOfList(listVal))
 	options.Set(extRuntimeRetention.TypeDescriptor(), protoreflect.ValueOfBytes([]byte("xyz")))
+	options.SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 20000, protowire.VarintType), 1))
 	// The above will be retained, so create a copy now to serve as the expected result.
 	optionsAfterStrip := proto.Clone(options.Interface())
 	// The below option will get stripped because it's retention policy is source.
