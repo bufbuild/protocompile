@@ -376,9 +376,8 @@ func parseRange(p *parser, c *token.Cursor) ast.DeclRange {
 					//
 					// This case will not be hit for valid syntax, so it's ok
 					// to do 2*O(log n) line lookups.
-					prev := last.Span().EndLoc()
-					next := t.Span().StartLoc()
-					return prev.Line != next.Line
+					prev, next := last.Span(), t.Span()
+					return prev.LineByOffset(prev.End) != next.LineByOffset(next.Start)
 				}
 
 				return false

@@ -67,7 +67,7 @@ func sourceWasFlat(openTok, closeTok token.Token) bool {
 	if openSpan.IsZero() || closeSpan.IsZero() {
 		return false
 	}
-	return openSpan.StartLoc().Line == closeSpan.StartLoc().Line
+	return openSpan.LineByOffset(openSpan.Start) == closeSpan.LineByOffset(closeSpan.Start)
 }
 
 // sourceBlankLineBetweenFields reports whether the source had a
