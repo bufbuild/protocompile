@@ -28,6 +28,9 @@ import (
 	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
 
+// markInterval is the spacing in bytes of marks on a long line.
+const markInterval = 256
+
 // File is a source code file involved in a diagnostic.
 //
 // It contains additional book-keeping information for resolving span locations.
@@ -48,9 +51,6 @@ type File struct {
 	// Column checkpoints for lines longer than markInterval, sorted by offset.
 	marks []mark
 }
-
-// markInterval is the spacing in bytes of marks on a long line.
-const markInterval = 256
 
 // mark records the columns at a rune boundary of a long line.
 //

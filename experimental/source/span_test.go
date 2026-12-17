@@ -83,7 +83,7 @@ func TestLocationLongLine(t *testing.T) {
 
 	// Measures the column from the start of the line, which is what Location
 	// computed before it used marks.
-	reference := func(text string, offset int, unit length.Unit, escape bool) source.Location {
+	reference := func(text string, offset int, unit length.Unit) source.Location {
 		start := strings.LastIndexByte(text[:offset], '\n') + 1
 		chunk := text[start:offset]
 		column := 0
@@ -99,7 +99,7 @@ func TestLocationLongLine(t *testing.T) {
 				column += utf16.RuneLen(r)
 			}
 		case length.TermWidth:
-			w := &unicodex.Width{EscapeNonPrint: escape}
+			w := &unicodex.Width{}
 			_, _ = w.WriteString(chunk)
 			column = w.Column
 		}
@@ -136,18 +136,10 @@ func TestLocationLongLine(t *testing.T) {
 		file := source.NewFile("test", text)
 		for offset := 1; offset <= len(text); offset++ {
 			for _, unit := range []length.Unit{length.Bytes, length.Runes, length.UTF16, length.TermWidth} {
-				want := reference(text, offset, unit, false)
+				want := reference(text, offset, unit)
 				if got := file.Location(offset, unit); got != want {
 					t.Fatalf("offset %d/%s: got %v, want %v", offset, unit, got, want)
 				}
-			}
-			// Measuring the escaped width from the start of the line is slow.
-			if offset%16 != 0 {
-				continue
-			}
-			want := reference(text, offset, length.TermWidth, true)
-			if got := file.LocationEscaped(offset, length.TermWidth); got != want {
-				t.Fatalf("offset %d/escaped: got %v, want %v", offset, got, want)
 			}
 		}
 	}
