@@ -15,16 +15,21 @@
 package source
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 	_ "unsafe" // For go:linkname.
 
 	"github.com/bufbuild/protocompile/experimental/source/length"
 	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
+
+// markInterval is the spacing in bytes of marks on a long line.
+const markInterval = 256
 
 // File is a source code file involved in a diagnostic.
 //
@@ -35,7 +40,7 @@ import (
 type File struct {
 	path, text string
 
-	once sync.Once
+	once, markOnce sync.Once
 	// A prefix sum of the line lengths of text. Given a byte offset, it is possible
 	// to recover which line that offset is on by performing a binary search on this
 	// list.
@@ -43,6 +48,19 @@ type File struct {
 	// Alternatively, this slice can be interpreted as the index after each \n in the
 	// original file.
 	lineIndex []int
+	// Column checkpoints for lines longer than markInterval, sorted by offset.
+	marks []mark
+}
+
+// mark records the columns at a rune boundary of a long line.
+//
+// The TermWidth column is recorded at widthOffset, the last offset at or
+// before offset where measurement can restart. That is an offset between two
+// ASCII bytes. No grapheme cluster continues across such an offset, apart
+// from the \r\n that ends a line.
+type mark struct {
+	offset, runes, utf16 int
+	widthOffset, width   int
 }
 
 // NewFile constructs a new source file.
@@ -197,24 +215,45 @@ func location(f *File, offset int, units length.Unit, allowNonPrint bool) Locati
 		line--
 	}
 
-	chunk := f.Text()[lines[line]:offset]
+	start := lines[line]
+	m := mark{offset: start, widthOffset: start}
+	if units != length.Bytes && offset-start > markInterval {
+		marks := f.lineMarks()
+		i, found := slices.BinarySearchFunc(marks, offset, func(m mark, offset int) int {
+			return cmp.Compare(m.offset, offset)
+		})
+		if !found {
+			i--
+		}
+		if i >= 0 && marks[i].offset > start {
+			m = marks[i]
+		}
+	}
+
 	var column int
 	switch units {
 	case length.Runes:
-		for range chunk {
+		column = m.runes
+		for range f.text[m.offset:offset] {
 			column++
 		}
 	case length.Bytes:
-		column = len(chunk)
+		column = offset - start
 	case length.UTF16:
-		for _, r := range chunk {
+		column = m.utf16
+		for _, r := range f.text[m.offset:offset] {
 			column += utf16.RuneLen(r)
 		}
 	case length.TermWidth:
 		w := &unicodex.Width{
 			EscapeNonPrint: !allowNonPrint,
 		}
-		_, _ = w.WriteString(chunk)
+		// Marks measure TermWidth without escapes.
+		if allowNonPrint {
+			w.Column = m.width
+			start = m.widthOffset
+		}
+		_, _ = w.WriteString(f.text[start:offset])
 		column = w.Column
 	}
 
@@ -290,4 +329,41 @@ func (f *File) lines() []int {
 		f.lineIndex = append(f.lineIndex, next)
 	})
 	return f.lineIndex
+}
+
+// lineMarks returns marks every markInterval bytes on each line longer than
+// markInterval.
+func (f *File) lineMarks() []mark {
+	f.markOnce.Do(func() {
+		lines := f.lines()
+		for n, start := range lines {
+			end := len(f.text)
+			if n+1 < len(lines) {
+				end = lines[n+1]
+			}
+			if end-start <= markInterval {
+				continue
+			}
+
+			line := f.text[start:end]
+			m := mark{offset: start, widthOffset: start}
+			safe := start
+			for i, r := range line {
+				if i > 0 && line[i-1] < utf8.RuneSelf && line[i] < utf8.RuneSelf {
+					safe = start + i
+				}
+				if start+i-m.offset >= markInterval {
+					w := &unicodex.Width{Column: m.width}
+					_, _ = w.WriteString(f.text[m.widthOffset:safe])
+					m.offset = start + i
+					m.widthOffset = safe
+					m.width = w.Column
+					f.marks = append(f.marks, m)
+				}
+				m.runes++
+				m.utf16 += utf16.RuneLen(r)
+			}
+		}
+	})
+	return f.marks
 }

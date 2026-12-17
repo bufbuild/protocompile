@@ -15,12 +15,16 @@
 package source_test
 
 import (
+	"math/rand/v2"
+	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/source/length"
+	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
 
 func TestLocation(t *testing.T) {
@@ -71,6 +75,73 @@ func TestLocation(t *testing.T) {
 				assert.Equal(t, test.loc, file.InverseLocation(test.loc.Line, test.loc.Column, test.unit), "line/col -> offset/%s", test.unit)
 			}
 		})
+	}
+}
+
+func TestLocationLongLine(t *testing.T) {
+	t.Parallel()
+
+	// Measures the column from the start of the line, which is what Location
+	// computed before it used marks.
+	reference := func(text string, offset int, unit length.Unit) source.Location {
+		start := strings.LastIndexByte(text[:offset], '\n') + 1
+		chunk := text[start:offset]
+		column := 0
+		switch unit {
+		case length.Bytes:
+			column = len(chunk)
+		case length.Runes:
+			for range chunk {
+				column++
+			}
+		case length.UTF16:
+			for _, r := range chunk {
+				column += utf16.RuneLen(r)
+			}
+		case length.TermWidth:
+			w := &unicodex.Width{}
+			_, _ = w.WriteString(chunk)
+			column = w.Column
+		}
+		return source.Location{
+			Offset: offset,
+			Line:   strings.Count(text[:offset], "\n") + 1,
+			Column: column + 1,
+		}
+	}
+
+	pieces := []string{
+		"a", "b", " ", "  ", "\t", "\r", "\n", "\r\n", "\x01", "\xff", "é",
+		"e\u0301", "\u0301", "\u4e2d", "🐈‍⬛", "\u200d", "🇺🇸", "🇺", "\u0600", "\U0001F44D\U0001F3FD",
+	}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 10 {
+		var b strings.Builder
+		for b.Len() < 2000 {
+			// Mostly ASCII. Terminal width can only restart between two ASCII
+			// bytes.
+			if rng.IntN(4) != 0 {
+				b.WriteString(pieces[rng.IntN(3)])
+			} else {
+				piece := pieces[rng.IntN(len(pieces))]
+				if piece == "\n" || piece == "\r\n" {
+					if rng.IntN(8) != 0 {
+						continue
+					}
+				}
+				b.WriteString(piece)
+			}
+		}
+		text := b.String()
+		file := source.NewFile("test", text)
+		for offset := 1; offset <= len(text); offset++ {
+			for _, unit := range []length.Unit{length.Bytes, length.Runes, length.UTF16, length.TermWidth} {
+				want := reference(text, offset, unit)
+				if got := file.Location(offset, unit); got != want {
+					t.Fatalf("offset %d/%s: got %v, want %v", offset, unit, got, want)
+				}
+			}
+		}
 	}
 }
 
