@@ -89,12 +89,12 @@ func (d DeclRange) Ranges() Commas[ExprAny] {
 		file: d.Context(),
 		SliceInserter: seq.NewSliceInserter(
 			&d.Raw().args,
-			func(_ int, c withComma[id.Dyn[ExprAny, ExprKind]]) ExprAny {
-				return id.WrapDyn(d.Context(), c.Value)
+			func(_ int, entry withComma[id.Dyn[ExprAny, ExprKind]]) ExprAny {
+				return id.WrapDyn(d.Context(), entry.Value)
 			},
-			func(_ int, e ExprAny) withComma[id.Dyn[ExprAny, ExprKind]] {
-				d.Context().Nodes().panicIfNotOurs(e.Context())
-				return withComma[id.Dyn[ExprAny, ExprKind]]{Value: e.ID()}
+			func(_ int, expr ExprAny) withComma[id.Dyn[ExprAny, ExprKind]] {
+				d.Context().Nodes().panicIfNotOurs(expr.Context())
+				return withComma[id.Dyn[ExprAny, ExprKind]]{Value: expr.ID()}
 			},
 		),
 	}
