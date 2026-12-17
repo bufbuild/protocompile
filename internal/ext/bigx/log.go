@@ -15,8 +15,15 @@
 package bigx
 
 import (
-	"math"
 	"math/big"
+	"math/bits"
+)
+
+// log10Of2Hi and log10Of2Lo are the high and low words of
+// floor(log10(2) * 2^128).
+const (
+	log10Of2Hi = 0x4d104d427de7fbcc
+	log10Of2Lo = 0x47c4acd605be48bc
 )
 
 var (
@@ -113,8 +120,7 @@ func Log10(z []big.Word) int {
 	// 5.  If N >= 10^(1+m), then the number of digits is 2+m; otherwise the
 	//     number of digits is 1+m.
 
-	n := Log2(z)
-	m := int(float64(n) * (math.Ln2 / math.Ln10)) // 77/256 is approximately log_10(2).
+	m := log10Pow2(Log2(z))
 
 	var t *big.Int
 	if m+1 < len(tens) {
@@ -139,4 +145,20 @@ func Log10(z []big.Word) int {
 		m++
 	}
 	return m
+}
+
+// log10Pow2 returns floor(n * log10(2)), or 0 if n is negative.
+//
+// It multiplies n by log10(2) in 128-bit fixed point. The constant is rounded
+// down, which makes the product low by less than n * 2^-128. That is less than
+// 2^-65 for n < 2^63. The fractional part of n * log10(2) is greater than
+// 2^-65 for every such n above zero, which makes the floor exact.
+func log10Pow2(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	hi, lo := bits.Mul64(uint64(n), log10Of2Hi)
+	carry, _ := bits.Mul64(uint64(n), log10Of2Lo)
+	_, carry = bits.Add64(lo, carry, 0)
+	return int(hi + carry)
 }
