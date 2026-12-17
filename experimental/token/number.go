@@ -184,6 +184,9 @@ func (n NumberToken) Float() (v float64, exact bool) {
 }
 
 // Value returns the underlying arbitrary-precision numeric value.
+//
+// Values with more significant digits than any float64 can use are
+// approximate, see [decimal.Decimal.ParseLimit].
 func (n NumberToken) Value() *decimal.Decimal {
 	if n.Raw() == nil {
 		// This is a decimal integer, so we just parse on the fly.

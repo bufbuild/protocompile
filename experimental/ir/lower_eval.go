@@ -778,7 +778,7 @@ func (e *evaluator) evalLiteral(args evalArgs, expr ast.ExprLiteral, neg ast.Exp
 
 				// If possible, show the power-of-10 exponent of the value.
 				f := new(big.Float)
-				if _, _, err := f.Parse(expr.Text(), 0); err == nil {
+				if parseBigFloat(f, lit) {
 					maxExp := 308
 					if scalar == predeclared.Float32 {
 						maxExp = 38
@@ -857,6 +857,27 @@ func (e *evaluator) evalLiteral(args evalArgs, expr ast.ExprLiteral, neg ast.Exp
 	}
 
 	return 0, false
+}
+
+func parseBigFloat(f *big.Float, lit token.NumberToken) bool {
+	switch lit.Base() {
+	case 8:
+		// [big.Float.Parse] reads a legacy octal literal such as 0777 as
+		// decimal.
+		v := lit.Value().Int(nil)
+		if v != nil {
+			f.SetInt(v).SetPrec(64)
+		}
+		return v != nil
+	case 10:
+		var repr strings.Builder
+		_, _ = decimal.Formatter{Repr: true}.Format(&repr, lit.Value())
+		_, _, err := f.Parse(repr.String(), 0)
+		return err == nil
+	default:
+		_, _, err := f.Parse(lit.Token().Text(), 0)
+		return err == nil
+	}
 }
 
 // checkIntBounds checks that an integer is within the bounds of a possibly

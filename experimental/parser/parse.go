@@ -23,6 +23,7 @@ import (
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/token"
 	"github.com/bufbuild/protocompile/experimental/token/keyword"
+	"github.com/bufbuild/protocompile/internal/decimal"
 	"github.com/bufbuild/protocompile/internal/ext/slicesx"
 )
 
@@ -55,6 +56,9 @@ var lex = lexer.Lexer{
 			return false
 		}
 	},
+
+	// No Protobuf or CEL number is wider than 64 bits.
+	MaxNumberDigits: decimal.Float64Digits,
 
 	NumberCanStartWithDot: true,
 	OldStyleOctal:         true,

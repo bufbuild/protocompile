@@ -150,8 +150,10 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 			break
 		}
 
-		// Slowest case. We convert to a string of the form ddddennn and
-		// push that into atof.
+		// Slowest case. We convert to a string of the form 0.ddddennn and
+		// push that into atof. atof needs the leading decimal point. Given an
+		// integer mantissa of more than 800 digits, it places the decimal
+		// point after the 800th digit, not after the last.
 		buf, _ := bufs.Get().(*bytesx.Writer)
 		if buf == nil {
 			buf = new(bytesx.Writer)
@@ -161,8 +163,9 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 			bufs.Put(buf)
 		}()
 
+		*buf = append(*buf, "0."...)
 		*buf = bigx.Format(*buf, z.get(), 10)
-		_, _ = fmt.Fprintf(buf, "e%d", int(z.exp)-z.digits())
+		_, _ = fmt.Fprintf(buf, "e%d", z.exp)
 
 		var err error
 		v, err = strconv.ParseFloat(unsafex.StringAlias(*buf), 64)

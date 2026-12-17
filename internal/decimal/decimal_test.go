@@ -19,6 +19,7 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -811,6 +812,57 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseLong(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("long literals are slow")
+	}
+
+	const n = 1 << 18
+	tests := []struct {
+		name, in string
+		want     float64
+	}{
+		{name: "dec_int", in: strings.Repeat("7", n), want: math.Inf(1)},
+		{name: "dec_float", in: "0." + strings.Repeat("3", n), want: 1.0 / 3},
+		{name: "dec_exp", in: strings.Repeat("3", n) + "e-" + strconv.Itoa(n), want: 1.0 / 3},
+		{name: "dec_zeros", in: strings.Repeat("0", n) + "1." + strings.Repeat("0", n) + "1", want: 1},
+		{name: "dec_tiny", in: "0." + strings.Repeat("0", n) + "1", want: 0},
+		{name: "hex_int", in: "0x" + strings.Repeat("7", n), want: math.Inf(1)},
+		{name: "hex_float", in: "0x1" + strings.Repeat("0", n) + "1p-" + strconv.Itoa(4*n+4), want: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			z, err := new(Decimal).ParseLimit(tt.in, Float64Digits)
+			require.NoError(t, err)
+
+			got, _ := z.Float64()
+			assert.Equal(t, math.Float64bits(tt.want), math.Float64bits(got))
+		})
+	}
+}
+
+func TestParseExact(t *testing.T) {
+	t.Parallel()
+
+	in := "1" + strings.Repeat("0", 1000) + "1"
+	want, _ := new(big.Int).SetString(in, 10)
+
+	z, err := new(Decimal).Parse(in)
+	require.NoError(t, err)
+	assert.Zero(t, want.Cmp(z.Int(nil)))
+
+	z, err = new(Decimal).ParseLimit(in, Float64Digits)
+	require.NoError(t, err)
+	assert.NotZero(t, want.Cmp(z.Int(nil)))
+
+	z, err = new(Decimal).Parse("1" + strings.Repeat("0", 1000) + ".5")
+	require.NoError(t, err)
+	assert.False(t, z.IsInt())
+}
+
 func TestIsInt(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1092,6 +1144,47 @@ func TestFloatNegativeExponent(t *testing.T) {
 	}
 }
 
+func TestFloat64LongBoundary(t *testing.T) {
+	t.Parallel()
+
+	mid := "0." + strings.Repeat("0", 307) +
+		"2225073858507201136057409796709131975934819546351645648023426109724822" +
+		"2220210769455165295239081350879141491589130396211068700864386945946455" +
+		"2765720740782062174337998814106326732925355228688137214901298112245145" +
+		"1889849057222307285255133155755015914397476397983411801999323962548289" +
+		"0171070818506906306666559949382757725720157630626906633326475653000092" +
+		"4588831643303777979186961204949739037782970490505108060994073026293712" +
+		"8958950003583799967207254304360284078895771796150945516748243471030702" +
+		"6091446215722898802581825451803257070188608721131280795122334262883686" +
+		"2232150377566662250398253433597456888442390026549819838548794829220689" +
+		"4721689831099698365846814022854243330660339850886445804001034933970427" +
+		"56718644338377048603786162277173854562306587467901408672332763671875"
+	below := strings.TrimSuffix(mid, "5") + "4" + strings.Repeat("9", 2000)
+
+	const (
+		minNormal    = 0x0010000000000000
+		maxSubnormal = 0x000fffffffffffff
+	)
+	tests := []struct {
+		in   string
+		want uint64
+	}{
+		{in: mid, want: minNormal},
+		{in: mid + strings.Repeat("0", 2000) + "1", want: minNormal},
+		{in: below, want: maxSubnormal},
+		{in: "-" + mid, want: 1<<63 | minNormal},
+		{in: "-" + below, want: 1<<63 | maxSubnormal},
+	}
+
+	for _, tt := range tests {
+		d, err := new(Decimal).ParseLimit(tt.in, Float64Digits)
+		require.NoError(t, err)
+
+		got, _ := d.Float64()
+		assert.Equal(t, tt.want, math.Float64bits(got), "%.40s...", tt.in)
+	}
+}
+
 func TestFloat64(t *testing.T) {
 	t.Parallel()
 
@@ -1105,6 +1198,13 @@ func TestFloat64(t *testing.T) {
 		"0.05e2", "0.01e-5", "0.05e0", "0.000123e10", "0x0.01p4", "0x0.008p-3",
 		"0x0.1p0", "0x0.3p0", "0x.1p0", "0x0.0fp8",
 	}
+	const mid = "1.00000000000000011102230246251565404236316680908203125"
+	for _, tail := range []string{"", "1", "9", "000000000000000000000000000000000000000001"} {
+		for _, zeros := range []int{0, 800, 2000} {
+			inputs = append(inputs, mid+strings.Repeat("0", zeros)+tail)
+		}
+	}
+
 	// Sweep every power of ten with a few mantissas, to cover each entry of
 	// the power-of-five tables.
 	for _, mant := range []string{"1", "25", "15", "123456789", "9007199254740993"} {
@@ -1114,11 +1214,13 @@ func TestFloat64(t *testing.T) {
 	}
 
 	for _, s := range inputs {
-		d, err := new(Decimal).Parse(s)
-		require.NoError(t, err, s)
-
-		got, _ := d.Float64()
 		want, _ := strconv.ParseFloat(s, 64)
-		assert.Equal(t, math.Float64bits(want), math.Float64bits(got), "%s: got %v, want %v", s, got, want)
+		for _, limit := range []int{math.MaxInt, Float64Digits} {
+			d, err := new(Decimal).ParseLimit(s, limit)
+			require.NoError(t, err, s)
+
+			got, _ := d.Float64()
+			assert.Equal(t, math.Float64bits(want), math.Float64bits(got), "%s (limit %d): got %v, want %v", s, limit, got, want)
+		}
 	}
 }

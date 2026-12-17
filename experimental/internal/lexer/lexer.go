@@ -75,6 +75,11 @@ type Lexer struct {
 	// treated as a space.
 	EmitNewline func(before, after token.Token) bool
 
+	// The number of significant digits past which a number's value may be
+	// approximate, as in [decimal.Decimal.ParseLimit]. Lexing a number takes
+	// time quadratic in the digits kept. Zero means no limit.
+	MaxNumberDigits int
+
 	// If true, a dot immediately followed by a digit is taken to begin a
 	// digit.
 	NumberCanStartWithDot bool
