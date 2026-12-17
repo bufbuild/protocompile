@@ -32,8 +32,6 @@ type debug struct {
 
 	path  []int32
 	proto *descriptorpb.SourceCodeInfo
-	// The source span of each location in proto.
-	spans []source.Span
 	extns *descriptorv1.SourceCodeInfoExtension
 
 	commentTracker *commentTracker
@@ -111,7 +109,7 @@ func (d *debug) maybeCommentsAt(s, at source.Spanner, comments bool, path ...int
 	loc := new(descriptorpb.SourceCodeInfo_Location)
 	d.proto.Location = append(d.proto.Location, loc)
 
-	d.spans = append(d.spans, source.GetSpan(at))
+	loc.Span = locationSpan(source.GetSpan(at))
 	loc.Path = append(slices.Clone(d.path), path...)
 	if !comments {
 		return
@@ -159,16 +157,11 @@ func (d *debug) done(out **descriptorpb.SourceCodeInfo) {
 		proto.ClearExtension(d.proto, descriptorv1.E_BufSourceCodeInfoExtension)
 	}
 
-	file := d.file.AST().Span()
-	spans := locationSpans(file.File.Text(), append(d.spans, file))
-	for i, loc := range d.proto.Location {
-		loc.Span = spans[i]
-	}
 	slices.SortStableFunc(d.proto.Location, func(a, b *descriptorpb.SourceCodeInfo_Location) int {
 		return slices.Compare(a.Span, b.Span)
 	})
 	d.proto.Location = slices.Insert(d.proto.Location, 0, &descriptorpb.SourceCodeInfo_Location{
-		Span: spans[len(spans)-1],
+		Span: locationSpan(d.file.AST().Span()),
 	})
 
 	*out = d.proto
@@ -188,52 +181,25 @@ func (d *debug) suppress() func() {
 	return func() { d.suppressed = prev }
 }
 
-// locationSpans returns the [descriptorpb.SourceCodeInfo_Location] span of
-// each of spans, which must all be spans of text.
+// locationSpan is a helper function for returning the [descriptorpb.SourceCodeInfo_Location]
+// span for the given [source.Span].
 //
-// A span has three or four elements: start line, start column, end line if it
-// differs from the start line, and end column. Lines and columns are
-// zero-based. A column counts bytes, and a tab advances it to the next
-// multiple of 8.
-//
-// This makes one pass over text. Measuring each column from the start of its
-// line takes time quadratic in the length of the line.
-func locationSpans(text string, spans []source.Span) [][]int32 {
-	offsets := make([]int, 0, 2*len(spans))
-	for _, span := range spans {
-		offsets = append(offsets, span.Start, span.End)
-	}
-	slices.Sort(offsets)
-	offsets = slices.Compact(offsets)
-
-	type position struct{ line, column int32 }
-	positions := make(map[int]position, len(offsets))
-	var pos position
-	var prev int
-	for _, offset := range offsets {
-		for _, b := range []byte(text[prev:offset]) {
-			switch b {
-			case '\n':
-				pos.line++
-				pos.column = 0
-			case '\t':
-				pos.column += 8 - pos.column%8
-			default:
-				pos.column++
-			}
-		}
-		prev = offset
-		positions[offset] = pos
-	}
-
-	out := make([][]int32, len(spans))
-	for i, span := range spans {
-		start, end := positions[span.Start], positions[span.End]
-		if start.line == end.line {
-			out[i] = []int32{start.line, start.column, end.column}
-		} else {
-			out[i] = []int32{start.line, start.column, end.line, end.column}
+// The span for [descriptorpb.SourceCodeInfo_Location] always has exactly three or four:
+// start line, start column, end line (optional, otherwise assumed same as start line),
+// and end column. The line and column numbers are zero-based.
+func locationSpan(span source.Span) []int32 {
+	start, end := span.StartLoc(), span.EndLoc()
+	if start.Line == end.Line {
+		return []int32{
+			int32(start.Line) - 1,
+			int32(start.Column) - 1,
+			int32(end.Column) - 1,
 		}
 	}
-	return out
+	return []int32{
+		int32(start.Line) - 1,
+		int32(start.Column) - 1,
+		int32(end.Line) - 1,
+		int32(end.Column) - 1,
+	}
 }
