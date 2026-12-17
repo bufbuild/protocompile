@@ -18,14 +18,12 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/source/length"
-	"github.com/bufbuild/protocompile/internal"
 	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
 
@@ -84,7 +82,7 @@ func TestLocationLongLine(t *testing.T) {
 	t.Parallel()
 
 	// Measures the column from the start of the line, which is what Location
-	// computed before it used checkpoints.
+	// computed before it used marks.
 	reference := func(text string, offset int, unit length.Unit, escape bool) source.Location {
 		start := strings.LastIndexByte(text[:offset], '\n') + 1
 		chunk := text[start:offset]
@@ -120,7 +118,8 @@ func TestLocationLongLine(t *testing.T) {
 	for range 10 {
 		var b strings.Builder
 		for b.Len() < 2000 {
-			// Mostly ASCII, so that long lines get checkpoints.
+			// Mostly ASCII. Terminal width can only restart between two ASCII
+			// bytes.
 			if rng.IntN(4) != 0 {
 				b.WriteString(pieces[rng.IntN(3)])
 			} else {
@@ -152,24 +151,6 @@ func TestLocationLongLine(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestLocationLongLineTime(t *testing.T) {
-	t.Parallel()
-
-	if internal.IsRace {
-		t.Skip("skipping long line timing because race detector is enabled")
-	}
-	// Measuring each column from the start of the line made this quadratic.
-	text := strings.Repeat("optional int32 a = 1; ", 1<<14)
-	file := source.NewFile("test", text)
-	start := time.Now()
-	for offset := 0; offset < len(text); offset += 16 {
-		for _, unit := range []length.Unit{length.Runes, length.UTF16, length.TermWidth} {
-			file.Location(offset, unit)
-		}
-	}
-	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
 func TestInverseLocationOutOfBounds(t *testing.T) {

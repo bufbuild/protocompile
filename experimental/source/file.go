@@ -37,7 +37,7 @@ import (
 type File struct {
 	path, text string
 
-	once, checkpointsOnce sync.Once
+	once, markOnce sync.Once
 	// A prefix sum of the line lengths of text. Given a byte offset, it is possible
 	// to recover which line that offset is on by performing a binary search on this
 	// list.
@@ -45,22 +45,22 @@ type File struct {
 	// Alternatively, this slice can be interpreted as the index after each \n in the
 	// original file.
 	lineIndex []int
-
-	// Column checkpoints on long lines, sorted by offset. See [checkpoint].
-	checkpoints []checkpoint
+	// Column checkpoints for lines longer than markInterval, sorted by offset.
+	marks []mark
 }
 
-// checkpointStride is the minimum distance in bytes between two checkpoints
-// on the same line. Lines no longer than this have no checkpoints.
-const checkpointStride = 256
+// markInterval is the spacing in bytes of marks on a long line.
+const markInterval = 256
 
-// checkpoint records the column of an offset on a long line in each unit.
-// Computing a location only needs to measure the text after the nearest
-// preceding checkpoint, not everything since the start of the line.
-type checkpoint struct {
+// mark records the columns at a rune boundary of a long line.
+//
+// The TermWidth column is recorded at widthOffset, the last offset at or
+// before offset where measurement can restart. That is an offset between two
+// ASCII bytes. No grapheme cluster continues across such an offset, apart
+// from the \r\n that ends a line.
+type mark struct {
 	offset, runes, utf16 int
-	// Terminal width with and without escaping non-printable characters.
-	width, widthEscaped int
+	widthOffset, width   int
 }
 
 // NewFile constructs a new source file.
@@ -215,31 +215,45 @@ func location(f *File, offset int, units length.Unit, allowNonPrint bool) Locati
 		line--
 	}
 
-	cp := f.checkpoint(lines[line], offset)
-	chunk := f.Text()[cp.offset:offset]
+	start := lines[line]
+	m := mark{offset: start, widthOffset: start}
+	if units != length.Bytes && offset-start > markInterval {
+		marks := f.lineMarks()
+		i, found := slices.BinarySearchFunc(marks, offset, func(m mark, offset int) int {
+			return cmp.Compare(m.offset, offset)
+		})
+		if !found {
+			i--
+		}
+		if i >= 0 && marks[i].offset > start {
+			m = marks[i]
+		}
+	}
+
 	var column int
 	switch units {
 	case length.Runes:
-		column = cp.runes
-		for range chunk {
+		column = m.runes
+		for range f.text[m.offset:offset] {
 			column++
 		}
 	case length.Bytes:
-		column = offset - lines[line]
+		column = offset - start
 	case length.UTF16:
-		column = cp.utf16
-		for _, r := range chunk {
+		column = m.utf16
+		for _, r := range f.text[m.offset:offset] {
 			column += utf16.RuneLen(r)
 		}
 	case length.TermWidth:
 		w := &unicodex.Width{
-			Column:         cp.width,
 			EscapeNonPrint: !allowNonPrint,
 		}
-		if !allowNonPrint {
-			w.Column = cp.widthEscaped
+		// Marks measure TermWidth without escapes.
+		if allowNonPrint {
+			w.Column = m.width
+			start = m.widthOffset
 		}
-		_, _ = w.WriteString(chunk)
+		_, _ = w.WriteString(f.text[start:offset])
 		column = w.Column
 	}
 
@@ -317,57 +331,39 @@ func (f *File) lines() []int {
 	return f.lineIndex
 }
 
-// checkpoint returns the last checkpoint at or before offset on the line that
-// starts at start, or a checkpoint for start itself if there is none.
-func (f *File) checkpoint(start, offset int) checkpoint {
-	f.checkpointsOnce.Do(f.buildCheckpoints)
-
-	i, exact := slices.BinarySearchFunc(f.checkpoints, offset, func(cp checkpoint, offset int) int {
-		return cmp.Compare(cp.offset, offset)
-	})
-	if !exact {
-		i--
-	}
-	if i < 0 || f.checkpoints[i].offset < start {
-		return checkpoint{offset: start}
-	}
-	return f.checkpoints[i]
-}
-
-func (f *File) buildCheckpoints() {
-	text := f.Text()
-	lines := f.lines()
-	for i, start := range lines {
-		end := len(text)
-		if i+1 < len(lines) {
-			end = lines[i+1]
-		}
-
-		cp := checkpoint{offset: start}
-		width := unicodex.Width{}
-		escaped := unicodex.Width{EscapeNonPrint: true}
-		for next := start + checkpointStride; next < end; next++ {
-			// Only place checkpoints between two ASCII bytes other than \r\n.
-			// That is always a grapheme cluster boundary. Measuring the line
-			// in two pieces there gives the same column as measuring it whole.
-			if text[next-1] >= utf8.RuneSelf || text[next] >= utf8.RuneSelf ||
-				(text[next-1] == '\r' && text[next] == '\n') {
+// lineMarks returns marks every markInterval bytes on each line longer than
+// markInterval.
+func (f *File) lineMarks() []mark {
+	f.markOnce.Do(func() {
+		lines := f.lines()
+		for n, start := range lines {
+			end := len(f.text)
+			if n+1 < len(lines) {
+				end = lines[n+1]
+			}
+			if end-start <= markInterval {
 				continue
 			}
 
-			chunk := text[cp.offset:next]
-			for _, r := range chunk {
-				cp.runes++
-				cp.utf16 += utf16.RuneLen(r)
+			line := f.text[start:end]
+			m := mark{offset: start, widthOffset: start}
+			safe := start
+			for i, r := range line {
+				if i > 0 && line[i-1] < utf8.RuneSelf && line[i] < utf8.RuneSelf {
+					safe = start + i
+				}
+				if start+i-m.offset >= markInterval {
+					w := &unicodex.Width{Column: m.width}
+					_, _ = w.WriteString(f.text[m.widthOffset:safe])
+					m.offset = start + i
+					m.widthOffset = safe
+					m.width = w.Column
+					f.marks = append(f.marks, m)
+				}
+				m.runes++
+				m.utf16 += utf16.RuneLen(r)
 			}
-			_, _ = width.WriteString(chunk)
-			_, _ = escaped.WriteString(chunk)
-			cp.offset = next
-			cp.width = width.Column
-			cp.widthEscaped = escaped.Column
-			f.checkpoints = append(f.checkpoints, cp)
-
-			next += checkpointStride - 1
 		}
-	}
+	})
+	return f.marks
 }
