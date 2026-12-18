@@ -172,7 +172,7 @@ func (z *Decimal) Float64() (v float64, exact bool) {
 
 		*buf = append(*buf, "0."...)
 		*buf = bigx.Format(*buf, z.get(), 10)
-		_, _ = fmt.Fprintf(buf, "e%d", exp)
+		_, _ = fmt.Fprintf(buf, "e%d", z.exp)
 
 		var err error
 		v, err = strconv.ParseFloat(unsafex.StringAlias(*buf), 64)
