@@ -789,13 +789,22 @@ func (r *result) processProto3OptionalFields(msgd *descriptorpb.DescriptorProto)
 	// add synthetic oneofs to the given message descriptor for each proto3
 	// optional field, and update each field to have correct oneof index
 	var allNames map[string]struct{}
+	var duplicateFieldNames map[string]struct{}
+	var duplicateNameCounters map[string]int
 	for _, fd := range msgd.Field {
 		if fd.GetProto3Optional() {
 			// lazy init the set of all names
 			if allNames == nil {
 				allNames = map[string]struct{}{}
 				for _, fd := range msgd.Field {
-					allNames[fd.GetName()] = struct{}{}
+					name := fd.GetName()
+					if _, ok := allNames[name]; ok {
+						if duplicateFieldNames == nil {
+							duplicateFieldNames = map[string]struct{}{}
+						}
+						duplicateFieldNames[name] = struct{}{}
+					}
+					allNames[name] = struct{}{}
 				}
 				for _, od := range msgd.OneofDecl {
 					allNames[od.GetName()] = struct{}{}
@@ -820,21 +829,42 @@ func (r *result) processProto3OptionalFields(msgd *descriptorpb.DescriptorProto)
 				}
 			}
 
-			// Compute a name for the synthetic oneof. This uses the same
-			// algorithm as used in protoc:
+			// Compute a name for the synthetic oneof. For unique field names,
+			// this uses the same algorithm as used in protoc:
 			//  https://github.com/protocolbuffers/protobuf/blob/74ad62759e0a9b5a21094f3fb9bb4ebfaa0d1ab8/src/google/protobuf/compiler/parser.cc#L785-L803
 			ooName := fd.GetName()
 			if !strings.HasPrefix(ooName, "_") {
 				ooName = "_" + ooName
 			}
-			for {
-				_, ok := allNames[ooName]
-				if !ok {
-					// found a unique name
-					allNames[ooName] = struct{}{}
-					break
+			if _, isDuplicate := duplicateFieldNames[fd.GetName()]; isDuplicate {
+				// Duplicate field names are invalid and will be rejected by the
+				// linker, but we still synthesize a oneof for each field here.
+				// Running the protoc algorithm on duplicates would repeatedly walk
+				// the same chain of "X" prefixes, taking cubic time on invalid input.
+				// Use a short unique name with a counter instead.
+				baseName := ooName
+				if duplicateNameCounters == nil {
+					duplicateNameCounters = map[string]int{}
 				}
-				ooName = "X" + ooName
+				for {
+					nextIdx := duplicateNameCounters[baseName]
+					duplicateNameCounters[baseName] = nextIdx + 1
+					ooName = fmt.Sprintf("%s_%d", baseName, nextIdx)
+					if _, ok := allNames[ooName]; !ok {
+						allNames[ooName] = struct{}{}
+						break
+					}
+				}
+			} else {
+				for {
+					_, ok := allNames[ooName]
+					if !ok {
+						// found a unique name
+						allNames[ooName] = struct{}{}
+						break
+					}
+					ooName = "X" + ooName
+				}
 			}
 
 			fd.OneofIndex = proto.Int32(int32(len(msgd.OneofDecl)))
