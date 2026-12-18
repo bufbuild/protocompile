@@ -332,6 +332,14 @@ func lexPrelude(l *lexer) bool {
 // l.braces.
 func fuseBraces(l *lexer) {
 	var opens []token.ID
+	var tooDeep bool
+	// fuse fuses open and close, unless depth is past the limit. depth is the
+	// number of brackets that enclose open.
+	fuse := func(depth int, open, close token.Token) { //nolint:predeclared,revive // For close.
+		if depth < MaxBracketDepth {
+			token.Fuse(open, close)
+		}
+	}
 	for i := 0; i < len(l.braces); i++ {
 		// At most four tokens are considered for fusion in one loop iteration,
 		// named t0 through t3. The first token we extract is the third in this
@@ -341,6 +349,12 @@ func fuseBraces(l *lexer) {
 		open, _, _ := t2.Keyword().Brackets()
 		if t2.Keyword() == open {
 			opens = append(opens, t2.ID())
+			if len(opens) > MaxBracketDepth && !tooDeep {
+				tooDeep = true
+				l.Errorf("bracket nesting depth must be at most %d", MaxBracketDepth).Apply(
+					report.Snippetf(t2, "this bracket exceeds the nesting limit"),
+				)
+			}
 			continue
 		}
 
@@ -353,7 +367,7 @@ func fuseBraces(l *lexer) {
 		t1 := id.Wrap(l.Stream, opens[len(opens)-1])
 		if t1.Keyword() == open {
 			// Common case: the braces match.
-			token.Fuse(t1, t2)
+			fuse(len(opens)-1, t1, t2)
 			opens = opens[:len(opens)-1]
 			continue
 		}
@@ -383,7 +397,7 @@ func fuseBraces(l *lexer) {
 				Mismatch:    t2.Span(),
 				ShouldMatch: t3.Span(),
 			})
-			token.Fuse(t0, t2)
+			fuse(len(opens)-2, t0, t2)
 			// We do not fuse t1 to t3, since that would result in partially
 			// overlapping nested token trees, which violates an invariant of
 			// the token stream data structure.
@@ -395,7 +409,7 @@ func fuseBraces(l *lexer) {
 				Span:    t1.Span(),
 				Keyword: t1.Keyword(),
 			})
-			token.Fuse(t0, t2) // t1 does not get fused in this case.
+			fuse(len(opens)-2, t0, t2) // t1 does not get fused in this case.
 			opens = opens[:len(opens)-2]
 		case rightMatch:
 			l.Error(errtoken.Unmatched{
@@ -404,7 +418,7 @@ func fuseBraces(l *lexer) {
 				Mismatch:    t2.Span(),
 				ShouldMatch: t3.Span(),
 			})
-			token.Fuse(t1, t3) // t2 does not get fused in this case.
+			fuse(len(opens)-1, t1, t3) // t2 does not get fused in this case.
 
 			opens = opens[:len(opens)-1]
 			i++
@@ -425,7 +439,7 @@ func fuseBraces(l *lexer) {
 
 	// In backwards order, generate empty tokens to fuse with
 	// the unclosed delimiters.
-	for _, open := range slices.Backward(opens) {
+	for _, open := range slices.Backward(opens[:min(len(opens), MaxBracketDepth)]) {
 		empty := l.push(0, token.Unrecognized)
 		token.Fuse(id.Wrap(l.Stream, open), empty)
 	}

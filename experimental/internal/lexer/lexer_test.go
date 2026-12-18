@@ -355,6 +355,70 @@ func TestMaxNumberDigits(t *testing.T) {
 	}
 }
 
+func TestMaxBracketDepth(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		text func(depth int) string
+		// The lexer leaves every second bracket unfused.
+		half bool
+	}{
+		{name: "parens", text: func(depth int) string { return strings.Repeat("(", depth) + strings.Repeat(")", depth) }},
+		{name: "mixed", text: func(depth int) string { return strings.Repeat("{[", depth/2) + strings.Repeat("]}", depth/2) }},
+		// The nesting crosses the limit twice.
+		{name: "siblings", text: func(depth int) string { return strings.Repeat("(", depth) + ")(" + strings.Repeat(")", depth) }},
+		{name: "unclosed", text: func(depth int) string { return strings.Repeat("[", depth) }},
+		{name: "stray_close", text: func(depth int) string { return strings.Repeat("[", depth) + strings.Repeat("}]", depth) }},
+		{
+			name: "stray_open",
+			text: func(depth int) string { return strings.Repeat("{[", depth/2) + strings.Repeat("}", depth/2) },
+			half: true,
+		},
+		{
+			name: "interleaved",
+			text: func(depth int) string { return strings.Repeat("{[", depth/2) + strings.Repeat("}]", depth/2) },
+			half: true,
+		},
+	} {
+		for _, depth := range []int{lexer.MaxBracketDepth, lexer.MaxBracketDepth + 2, 200000} {
+			t.Run(fmt.Sprintf("%s/%d", tt.name, depth), func(t *testing.T) {
+				t.Parallel()
+				lex := lexer.Lexer{OnKeyword: func(keyword.Keyword) lexer.OnKeyword {
+					return lexer.BracketKeyword
+				}}
+				r := new(report.Report)
+				stream := lex.Lex(source.NewFile(tt.name, tt.text(depth)), r)
+
+				var depthErrors int
+				for _, diagnostic := range r.Diagnostics {
+					if diagnostic.Message() == "bracket nesting depth must be at most 1000" {
+						depthErrors++
+					}
+				}
+				if depth > lexer.MaxBracketDepth {
+					assert.Equal(t, 1, depthErrors)
+				} else {
+					assert.Zero(t, depthErrors)
+				}
+
+				var got int
+				for cursor := stream.Cursor(); !cursor.Done(); {
+					if tok := cursor.Next(); !tok.IsLeaf() {
+						got++
+						cursor = tok.Children()
+					}
+				}
+				want := min(depth, lexer.MaxBracketDepth)
+				if tt.half {
+					want /= 2
+				}
+				assert.Equal(t, want, got)
+			})
+		}
+	}
+}
+
 func unescapeTestCase(s string) string {
 	return escapePat.ReplaceAllStringFunc(s, func(needle string) string {
 		groups := escapePat.FindStringSubmatch(needle)

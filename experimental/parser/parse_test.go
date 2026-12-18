@@ -132,6 +132,49 @@ func TestExprNestingDepth(t *testing.T) {
 	}
 }
 
+func TestPathNestingDepth(t *testing.T) {
+	t.Parallel()
+
+	parens := func(depth int) string { return strings.Repeat("(", depth) + "a" + strings.Repeat(")", depth) }
+	for _, test := range []struct {
+		name string
+		decl func(depth int) string
+	}{
+		{name: "option_name", decl: func(depth int) string { return "option " + parens(depth) + " = 1;" }},
+		{name: "option_value", decl: func(depth int) string { return "option a = " + parens(depth) + ";" }},
+		{name: "field_type", decl: func(depth int) string { return parens(depth) + " x = 1;" }},
+		{
+			name: "extension",
+			decl: func(depth int) string {
+				return "option " + strings.Repeat("a.(", depth) + "a" + strings.Repeat(")", depth) + " = 1;"
+			},
+		},
+	} {
+		for _, depth := range []int{1000, 1001, 200000} {
+			t.Run(fmt.Sprintf("%s/%d", test.name, depth), func(t *testing.T) {
+				t.Parallel()
+				text := "syntax = \"proto3\"; " + test.decl(depth)
+				errs := &report.Report{}
+				Parse("test.proto", source.NewFile("test.proto", text), errs)
+
+				var depthErrors int
+				for _, diagnostic := range errs.Diagnostics {
+					if diagnostic.Message() != "bracket nesting depth must be at most 1000" {
+						continue
+					}
+					depthErrors++
+					assert.Equal(t, "(", diagnostic.Primary().Text())
+				}
+				if depth > 1000 {
+					assert.Equal(t, 1, depthErrors)
+				} else {
+					assert.Zero(t, depthErrors)
+				}
+			})
+		}
+	}
+}
+
 func TestBodyNestingDepth(t *testing.T) {
 	t.Parallel()
 
