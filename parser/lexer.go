@@ -520,7 +520,7 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 	var buf bytes.Buffer
 	var escapeError reporter.ErrorWithPos
 	var noMoreErrors bool
-	reportErr := func(msg, badEscape string) {
+	reportErr := func(offset int, msg, badEscape string) {
 		if noMoreErrors {
 			return
 		}
@@ -537,9 +537,11 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 		} else {
 			err = errors.New(msg)
 		}
-		// we've now consumed the bad escape and lexer position is after it, so we need
-		// to back up to the beginning of the escape to report the correct position
-		escapeError = l.errWithCurrentPos(err, -len(badEscape))
+		// The message text may contain re-encoded runes (for example, an
+		// invalid UTF-8 byte becomes U+FFFD), so its length in bytes does not
+		// necessarily match the number of bytes consumed from the input.
+		// Report the error at the caller's source offset instead.
+		escapeError = l.errorAtOffset(err, offset)
 	}
 	for {
 		c, _, err := l.input.readRune()
@@ -556,11 +558,13 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 			break
 		}
 		if c == 0 {
-			reportErr("null character ('\\0') not allowed in string literal", string(rune(0)))
+			reportErr(l.input.offset()-1, "null character ('\\0') not allowed in string literal", string(rune(0)))
 			continue
 		}
 		if c == '\\' {
-			// escape sequence
+			// escape sequence; remember where it starts so any error is
+			// reported at the backslash even if the input is not valid UTF-8
+			escapeStart := l.input.offset() - 1
 			c, _, err = l.input.readRune()
 			if err != nil {
 				return "", err
@@ -574,7 +578,7 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 				}
 				if c1 == quote || c1 == '\\' {
 					l.input.unreadRune(sz1)
-					reportErr("invalid hex escape: %s", "\\"+string(c))
+					reportErr(escapeStart, "invalid hex escape: %s", "\\"+string(c))
 					continue
 				}
 				c2, sz2, err := l.input.readRune()
@@ -590,7 +594,7 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 				}
 				i, err := strconv.ParseInt(hex, 16, 32)
 				if err != nil {
-					reportErr("invalid hex escape: %s", "\\"+string(c)+hex)
+					reportErr(escapeStart, "invalid hex escape: %s", "\\"+string(c)+hex)
 					continue
 				}
 				buf.WriteByte(byte(i))
@@ -618,11 +622,11 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 				}
 				i, err := strconv.ParseInt(octal, 8, 32)
 				if err != nil {
-					reportErr("invalid octal escape: %s", "\\"+octal)
+					reportErr(escapeStart, "invalid octal escape: %s", "\\"+octal)
 					continue
 				}
 				if i > 0xff {
-					reportErr("octal escape is out range, must be between 0 and 377: %s", "\\"+octal)
+					reportErr(escapeStart, "octal escape is out range, must be between 0 and 377: %s", "\\"+octal)
 					continue
 				}
 				buf.WriteByte(byte(i))
@@ -643,12 +647,12 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 				}
 				codepointStr := string(u)
 				if len(u) < 4 {
-					reportErr("invalid unicode escape: %s", "\\u"+codepointStr)
+					reportErr(escapeStart, "invalid unicode escape: %s", "\\u"+codepointStr)
 					continue
 				}
 				i, err := strconv.ParseInt(codepointStr, 16, 32)
 				if err != nil {
-					reportErr("invalid unicode escape: %s", "\\u"+codepointStr)
+					reportErr(escapeStart, "invalid unicode escape: %s", "\\u"+codepointStr)
 					continue
 				}
 				buf.WriteRune(rune(i))
@@ -669,16 +673,16 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 				}
 				codepointStr := string(u)
 				if len(u) < 8 {
-					reportErr("invalid unicode escape: %s", "\\U"+codepointStr)
+					reportErr(escapeStart, "invalid unicode escape: %s", "\\U"+codepointStr)
 					continue
 				}
 				i, err := strconv.ParseInt(string(u), 16, 32)
 				if err != nil {
-					reportErr("invalid unicode escape: %s", "\\U"+codepointStr)
+					reportErr(escapeStart, "invalid unicode escape: %s", "\\U"+codepointStr)
 					continue
 				}
 				if i > 0x10ffff || i < 0 {
-					reportErr("unicode escape is out of range, must be between 0 and 0x10ffff: %s", "\\U"+codepointStr)
+					reportErr(escapeStart, "unicode escape is out of range, must be between 0 and 0x10ffff: %s", "\\U"+codepointStr)
 					continue
 				}
 				buf.WriteRune(rune(i))
@@ -705,7 +709,7 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 			case c == '?':
 				buf.WriteByte('?')
 			default:
-				reportErr("invalid escape sequence: %s", "\\"+string(c))
+				reportErr(escapeStart, "invalid escape sequence: %s", "\\"+string(c))
 				continue
 			}
 		} else {
@@ -775,12 +779,13 @@ func (l *protoLex) Error(s string) {
 	_, _ = l.addSourceError(errors.New(s))
 }
 
-// TODO: Accept both a start and end offset, and use that to create a span.
-func (l *protoLex) errWithCurrentPos(err error, offset int) reporter.ErrorWithPos {
+// errorAtOffset validates err and attaches a source position at the
+// byte offset. The offset must be within the input.
+func (l *protoLex) errorAtOffset(err error, offset int) reporter.ErrorWithPos {
 	if ewp, ok := err.(reporter.ErrorWithPos); ok {
 		return ewp
 	}
-	pos := l.info.SourcePos(l.input.offset() + offset)
+	pos := l.info.SourcePos(offset)
 	return reporter.Error(ast.NewSourceSpan(pos, pos), err)
 }
 
