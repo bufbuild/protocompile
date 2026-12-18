@@ -502,6 +502,66 @@ func TestStringLiteralMultipleErrors(t *testing.T) {
 	}
 }
 
+func TestStringLiteralInvalidUTF8EscapeErrorPosition(t *testing.T) {
+	t.Parallel()
+	testCases := []struct {
+		name    string
+		input   string
+		wantErr string
+		wantPos string
+	}{
+		{
+			name:    "invalid_escape",
+			input:   "\"\\\xff\"",
+			wantErr: "invalid escape sequence",
+			wantPos: "test.proto:1:2:",
+		},
+		{
+			name:    "invalid_hex_escape",
+			input:   "\" \\x\xff\"",
+			wantErr: "invalid hex escape",
+			wantPos: "test.proto:1:3:",
+		},
+		{
+			name:    "invalid_short_unicode_escape",
+			input:   "\" \\u\xff\"",
+			wantErr: "invalid unicode escape",
+			wantPos: "test.proto:1:3:",
+		},
+		{
+			name:    "invalid_short_unicode_escape_value",
+			input:   "\" \\u\xffabc\"",
+			wantErr: "invalid unicode escape",
+			wantPos: "test.proto:1:3:",
+		},
+		{
+			name:    "invalid_long_unicode_escape",
+			input:   "\" \\U\xff\"",
+			wantErr: "invalid unicode escape",
+			wantPos: "test.proto:1:3:",
+		},
+		{
+			name:    "invalid_long_unicode_escape_value",
+			input:   "\" \\U\xffabcdefg\"",
+			wantErr: "invalid unicode escape",
+			wantPos: "test.proto:1:3:",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			handler := reporter.NewHandler(nil)
+			l := newTestLexer(t, strings.NewReader(tc.input), handler)
+			var sym protoSymType
+			tok := l.Lex(&sym)
+			require.Equal(t, _ERROR, tok)
+			require.Error(t, sym.err)
+			assert.Contains(t, sym.err.Error(), tc.wantPos)
+			assert.Contains(t, sym.err.Error(), tc.wantErr)
+		})
+	}
+}
+
 func newTestLexer(t *testing.T, in io.Reader, h *reporter.Handler) *protoLex {
 	lexer, err := newLexer(in, "test.proto", h)
 	require.NoError(t, err)
