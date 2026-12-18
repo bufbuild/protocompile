@@ -85,6 +85,68 @@ type parseErrorTestCase struct {
 	NoError string
 }
 
+func TestNegativeEnumValueLiteralOutOfRange(t *testing.T) {
+	t.Parallel()
+	// A negative integer literal whose magnitude cannot be represented as an
+	// int64 must be rejected. Previously it was negated after conversion to
+	// int64, so a magnitude like 2^64-1 silently wrapped to +1 and, since the
+	// wrapped value fits in an int32, compilation succeeded with the wrong
+	// enum value.
+	parseAndValidate := func(contents string) ([]string, Result) {
+		var errs []string
+		handler := reporter.NewHandler(reporter.NewReporter(func(err reporter.ErrorWithPos) error {
+			errs = append(errs, err.Error())
+			return nil
+		}, nil))
+		file, _ := Parse("test.proto", strings.NewReader(contents), handler)
+		result, _ := ResultFromAST(file, true, handler)
+		return errs, result
+	}
+
+	invalidCases := map[string]string{
+		"decimal_max_uint64":   `enum Foo { V = -18446744073709551615; }`,
+		"decimal_max_uint64-1": `enum Foo { V = -18446744073709551614; }`,
+		"hex_max_uint64":       `enum Foo { V = -0xffffffffffffffff; }`,
+		"octal_max_uint64":     `enum Foo { V = -01777777777777777777777; }`,
+		"reserved_range":       `enum Foo { V = 0; reserved -18446744073709551615; }`,
+	}
+	for name, contents := range invalidCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			errs, _ := parseAndValidate(contents)
+			require.NotEmpty(t, errs)
+			matched := false
+			for _, err := range errs {
+				if strings.Contains(err, "integer literal out of range") {
+					matched = true
+					break
+				}
+			}
+			assert.Truef(t, matched, "expected an \"integer literal out of range\" error, got %v", errs)
+		})
+	}
+
+	t.Run("int64_min_is_not_wrapped", func(t *testing.T) {
+		t.Parallel()
+		// -2^63 is representable as an int64, so it must not be reported as a
+		// literal overflow; it is still rejected as out of range for an enum
+		// value (int32).
+		errs, _ := parseAndValidate(`enum Foo { V = -9223372036854775808; }`)
+		require.Len(t, errs, 1)
+		assert.Contains(t, errs[0], "value -9223372036854775808 is out of range")
+		assert.NotContains(t, errs[0], "integer literal out of range")
+	})
+
+	t.Run("int32_min_is_valid", func(t *testing.T) {
+		t.Parallel()
+		errs, result := parseAndValidate(`enum Foo { V = -2147483648; }`)
+		require.Empty(t, errs)
+		enumVals := result.FileDescriptorProto().GetEnumType()[0].GetValue()
+		require.Len(t, enumVals, 1)
+		assert.Equal(t, int32(-2147483648), enumVals[0].GetNumber())
+	})
+}
+
 func runParseErrorTestCases(t *testing.T, testCases map[string]parseErrorTestCase, expected string) {
 	for name, testCase := range testCases {
 		t.Run(name, func(t *testing.T) {

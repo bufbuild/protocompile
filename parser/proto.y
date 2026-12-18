@@ -925,6 +925,12 @@ enumValueNumber : _INT_LIT {
 		$$ = $1
 	}
 	| '-' _INT_LIT {
+		if $2.Val > math.MaxInt64+1 {
+			// The magnitude cannot be represented as an int64, so negating it
+			// would overflow and silently wrap. Reject it instead of reporting
+			// a bogus value.
+			protolex.(*protoLex).Error("integer literal out of range")
+		}
 		$$ = ast.NewNegativeIntLiteralNode($1, $2)
 	}
 
