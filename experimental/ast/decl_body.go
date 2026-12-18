@@ -107,9 +107,9 @@ func (d DeclBody) Decls() seq.Inserter[DeclAny] {
 		func(_ int, k DeclKind, p id.ID[DeclAny]) DeclAny {
 			return id.WrapDyn(d.Context(), id.NewDyn(k, p))
 		},
-		func(_ int, d DeclAny) (DeclKind, id.ID[DeclAny]) {
-			d.Context().Nodes().panicIfNotOurs(d.Context())
-			return d.ID().Kind(), d.ID().Value()
+		func(_ int, decl DeclAny) (DeclKind, id.ID[DeclAny]) {
+			d.Context().Nodes().panicIfNotOurs(decl.Context())
+			return decl.ID().Kind(), decl.ID().Value()
 		},
 	)
 }

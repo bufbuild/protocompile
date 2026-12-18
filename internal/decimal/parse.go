@@ -27,6 +27,18 @@ import (
 	"github.com/bufbuild/protocompile/internal/ext/unicodex"
 )
 
+// Float64Digits is a digit limit for [Decimal.ParseLimit] at which a parsed
+// value rounds to the same float64 as the exact input.
+//
+// A midpoint between adjacent float64 values has at most 768 significant
+// decimal digits, and 800 leaves a margin. No midpoint lies strictly between
+// the kept digits and the same digits followed by a nonzero tail. Only whether
+// ParseLimit dropped nonzero digits matters.
+//
+// For hexadecimal floats, 800 digits are 3200 bits, far more than the 53-bit
+// significand of a float64.
+const Float64Digits = 800
+
 // Parse parses a decimal value from the given string, without losing precision.
 //
 // We support the following formats. Below, d is a decimal digit and h is a hex
@@ -42,8 +54,24 @@ import (
 //
 // Underscores may be interspersed adjacent to any digit, and are ignored.
 //
+// Parsing takes time quadratic in the length of s. Use [Decimal.ParseLimit]
+// for untrusted input.
+//
 // If z is not nil, its storage is re-used for this parse.
 func (z *Decimal) Parse(s string) (*Decimal, error) {
+	return z.ParseLimit(s, math.MaxInt)
+}
+
+// ParseLimit is like [Decimal.Parse], but keeps at most maxDigits significant
+// mantissa digits. For a fixed maxDigits, it takes time linear in the length
+// of s.
+//
+// If any dropped digit is nonzero, ParseLimit appends a single nonzero digit
+// in place of the dropped digits. The mantissa then has maxDigits+1 digits.
+// When maxDigits is at least [Float64Digits], the result rounds to the same
+// float64 as the exact value. [Decimal.IsInt], [Decimal.Int] and formatted
+// output may still differ from the exact value.
+func (z *Decimal) ParseLimit(s string, maxDigits int) (*Decimal, error) {
 	if s == "" {
 		return z, syntaxf("empty input")
 	}
@@ -76,7 +104,8 @@ func (z *Decimal) Parse(s string) (*Decimal, error) {
 	// In all cases, leading/trailing zeros come from the exponent. However, in
 	// case 1, we do need to record the contribution of those zeros to the
 	// exponent.
-	var dot, nonzero bool
+	var dot, nonzero, dropped bool
+	var sig int
 	stop := len(s)
 	skip := 0
 mant:
@@ -159,8 +188,23 @@ mant:
 			z.exp -= int32(places)
 		}
 
+		if !nonzero {
+			continue
+		}
+		if sig == maxDigits {
+			dropped = dropped || d != 0
+			continue
+		}
+		sig++
+
 		m := z.get()
 		m = bigx.FMAScalar(m, m, big.Word(base), big.Word(d))
+		z.set(m)
+	}
+
+	if dropped {
+		m := z.get()
+		m = bigx.FMAScalar(m, m, big.Word(base), 1)
 		z.set(m)
 	}
 

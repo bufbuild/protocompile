@@ -1,0 +1,26 @@
+warning: the `package` declaration should be placed at the top of the file
+  --> testdata/parser/package/misplaced_too_long.proto:5:1
+   |
+ 3 |   message M {}
+   |   ------------ previous declaration is here
+ 4 |
+ 5 | / package thispathhas102components
+...  |
+14 | |     .a.a.a.a.a.a.a.a.a.a
+15 | |     .a.a.a.a.a.a.a.a.a.a.x;
+   | \___________________________^
+   = help: a file's `package` declaration should immediately follow the `syntax`
+           or `edition` declaration
+
+error: path in `package` declaration is too large
+  --> testdata/parser/package/misplaced_too_long.proto:5:9
+   |
+ 5 |   package thispathhas102components
+   |  ________^
+...  /
+14 | |     .a.a.a.a.a.a.a.a.a.a
+15 | |     .a.a.a.a.a.a.a.a.a.a.x;
+   | \__________________________^
+   = note: Protobuf imposes a limit of 101 components here
+
+encountered 1 error and 1 warning

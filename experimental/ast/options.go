@@ -72,16 +72,16 @@ func (o CompactOptions) Entries() Commas[Option] {
 		file: o.Context(),
 		SliceInserter: seq.NewSliceInserter(
 			&o.Raw().options,
-			func(_ int, c withComma[rawOption]) Option {
-				return c.Value.With(o.Context())
+			func(_ int, entry withComma[rawOption]) Option {
+				return entry.Value.With(o.Context())
 			},
-			func(_ int, v Option) withComma[rawOption] {
+			func(_ int, option Option) withComma[rawOption] {
 				o.Context().Nodes().panicIfNotOurs(
-					v.Path.Context(), v.Equals.Context(), v.Value.Context())
+					option.Path.Context(), option.Equals.Context(), option.Value.Context())
 				return withComma[rawOption]{Value: rawOption{
-					path:   v.Path.ID(),
-					equals: v.Equals.ID(),
-					value:  v.Value.ID(),
+					path:   option.Path.ID(),
+					equals: option.Equals.ID(),
+					value:  option.Value.ID(),
 				}}
 			},
 		),

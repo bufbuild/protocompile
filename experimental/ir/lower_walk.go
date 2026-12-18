@@ -44,7 +44,15 @@ type walker struct {
 // This operation performs no name resolution.
 func (w *walker) walk() {
 	if pkg := w.AST().Package(); !pkg.IsZero() {
-		w.File.pkg = w.session.intern.Intern(pkg.Path().Canonicalized())
+		name := pkg.Path().Canonicalized()
+		// The parser reports a package over the size limit. Lower such a file
+		// without a package. Every parent package becomes a symbol and each
+		// name lookup tries every parent scope, which takes time quadratic in
+		// the length of the package.
+		if len(name) <= pcinternal.MaxPackageBytes &&
+			strings.Count(name, ".") < pcinternal.MaxPackageComponents {
+			w.File.pkg = w.session.intern.Intern(name)
+		}
 	}
 	w.pkg = w.Package()
 

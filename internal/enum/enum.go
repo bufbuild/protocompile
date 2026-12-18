@@ -251,7 +251,7 @@ func Main(config string) error {
 		return err
 	}
 
-	return os.WriteFile(input.Path, formatted, osx.PermAR|osx.PermAW)
+	return os.WriteFile(input.Path, formatted, osx.PermUR|osx.PermUW)
 }
 
 func main() {

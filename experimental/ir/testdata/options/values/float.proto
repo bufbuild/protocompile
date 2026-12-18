@@ -60,3 +60,6 @@ extend google.protobuf.FileOptions {
     optional Foo x = 1000;
     repeated float y = 1001;
 }
+
+// Octal, of order 1e45.
+option (y) = 077777777777777777777777777777777777777777777777777;
