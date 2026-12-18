@@ -2537,6 +2537,12 @@ protodefault:
 	case 205:
 		protoDollar = protoS[protopt-2 : protopt+1]
 		{
+			if protoDollar[2].i.Val > math.MaxInt64+1 {
+				// The magnitude cannot be represented as an int64, so negating it
+				// would overflow and silently wrap. Reject it instead of reporting
+				// a bogus value.
+				protolex.(*protoLex).Error("integer literal out of range")
+			}
 			protoVAL.il = ast.NewNegativeIntLiteralNode(protoDollar[1].b, protoDollar[2].i)
 		}
 	case 206:
