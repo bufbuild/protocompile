@@ -1,0 +1,18 @@
+//% descriptor: true
+syntax = "proto2";
+
+package buf.test;
+
+import "google/protobuf/descriptor.proto";
+
+option (x) = 36893488147419103231;
+option (x) = -36893488147419103231;
+option (x) = 18446744073709551617;
+option (x) = 36893488147419107328;
+option (x) = 36893488147419107329;
+option (x) = 36893488147419115520;
+option (x) = 1267650600228229401496703205375;
+
+extend google.protobuf.FileOptions {
+    repeated double x = 50000;
+}
