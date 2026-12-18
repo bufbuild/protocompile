@@ -399,6 +399,10 @@ func TestMessageNestingDepth(t *testing.T) {
 					if diagnostic.Level() > report.Error {
 						continue
 					}
+					// The lexer reports this at depth 6000.
+					if diagnostic.Message() == "bracket nesting depth must be at most 1000" {
+						continue
+					}
 					errors++
 					assert.Equal(t, "message nesting depth must be less than 32", diagnostic.Message())
 					switch {

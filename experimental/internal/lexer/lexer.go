@@ -30,6 +30,10 @@ import (
 // MaxFileSize is the maximum file size the lexer supports.
 const MaxFileSize int = math.MaxInt32 // 2GB
 
+// MaxBracketDepth is the maximum nesting depth of the token trees that the
+// lexer builds. Brackets nested more deeply stay leaf tokens.
+const MaxBracketDepth = 1000
+
 // OnKeyword is an action to take in response to a [Lexer] encountering a
 // [keyword.Keyword].
 type OnKeyword int
