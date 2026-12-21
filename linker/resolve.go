@@ -378,7 +378,13 @@ func resolveFieldTypes(f *fldDescriptor, handler *reporter.Handler, extendees ma
 	} else if f.proto.OneofIndex != nil {
 		parent := f.parent.(protoreflect.MessageDescriptor) //nolint:errcheck
 		index := int(f.proto.GetOneofIndex())
-		f.oneof = parent.Oneofs().Get(index)
+		if index < 0 || index >= parent.Oneofs().Len() {
+			if err := handler.HandleErrorf(file.NodeInfo(node.FieldName()), "%s %s: invalid oneof index: %d", kind, f.fqn, index); err != nil {
+				return err
+			}
+		} else {
+			f.oneof = parent.Oneofs().Get(index)
+		}
 	}
 
 	if fld.GetTypeName() == "" {
@@ -486,6 +492,52 @@ func (r *result) validateMapEntries(handler *reporter.Handler) error {
 		node := r.FieldNode(fld.proto)
 		return handler.HandleErrorf(file.NodeInfo(node.FieldType()), "field %s: %s is not a valid map entry: %s", fld.fqn, fld.Message().FullName(), reason)
 	})
+}
+
+// validateIndices checks the fields of the file descriptor proto that the
+// linker uses to index into other repeated fields of the same file. A result
+// that came from source always has valid values here, but one that came from a
+// descriptor proto may not, in which case the linker would index out of range.
+// Both protoc and protodesc reject these.
+func (r *result) validateIndices(handler *reporter.Handler) error {
+	if r.AST() != nil {
+		return nil
+	}
+	fd := r.FileDescriptorProto()
+	span := ast.UnknownSpan(fd.GetName())
+	var invalid bool
+	checkDep := func(name string, index int32) error {
+		if index >= 0 && int(index) < len(fd.Dependency) {
+			return nil
+		}
+		invalid = true
+		return handler.HandleErrorf(span, "invalid %s index: %d", name, index)
+	}
+	for _, index := range fd.PublicDependency {
+		if err := checkDep("public dependency", index); err != nil {
+			return err
+		}
+	}
+	for _, index := range fd.WeakDependency {
+		if err := checkDep("weak dependency", index); err != nil {
+			return err
+		}
+	}
+	for _, loc := range fd.GetSourceCodeInfo().GetLocation() {
+		if len(loc.Span) == 3 || len(loc.Span) == 4 {
+			continue
+		}
+		invalid = true
+		if err := handler.HandleErrorf(span, "invalid source code info span: %v", loc.Span); err != nil {
+			return err
+		}
+	}
+	if invalid {
+		// These values are used as indices without any further checks, so
+		// linking cannot continue even if the handler chose to keep going.
+		return handler.Error()
+	}
+	return nil
 }
 
 // invalidMapEntryReason mirrors the checks in protoc's ValidateMapEntry. It

@@ -4482,6 +4482,113 @@ func TestInvalidMapEntryNoSource(t *testing.T) {
 	}
 }
 
+func TestInvalidIndicesNoSource(t *testing.T) {
+	t.Parallel()
+	baseFileDescProto := &descriptorpb.FileDescriptorProto{
+		Name:       proto.String("foo.proto"),
+		Dependency: []string{"bar.proto"},
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("Foo"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:       proto.String("bar"),
+						Number:     proto.Int32(1),
+						Label:      descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:       descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName:   proto.String("bar"),
+						OneofIndex: proto.Int32(0),
+					},
+				},
+				OneofDecl: []*descriptorpb.OneofDescriptorProto{{Name: proto.String("oo")}},
+			},
+		},
+	}
+	testCases := map[string]struct {
+		mutate      func(fd *descriptorpb.FileDescriptorProto)
+		expectedErr string
+	}{
+		"success_valid_indices": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.PublicDependency = []int32{0}
+			},
+		},
+		"failure_public_dependency_too_large": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.PublicDependency = []int32{1}
+			},
+			expectedErr: "foo.proto: invalid public dependency index: 1",
+		},
+		"failure_public_dependency_negative": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.PublicDependency = []int32{-1}
+			},
+			expectedErr: "foo.proto: invalid public dependency index: -1",
+		},
+		"failure_weak_dependency_too_large": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.WeakDependency = []int32{3}
+			},
+			expectedErr: "foo.proto: invalid weak dependency index: 3",
+		},
+		"failure_oneof_index_too_large": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.MessageType[0].Field[0].OneofIndex = proto.Int32(1)
+			},
+			expectedErr: "foo.proto: field Foo.bar: invalid oneof index: 1",
+		},
+		"failure_oneof_index_negative": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.MessageType[0].Field[0].OneofIndex = proto.Int32(-1)
+			},
+			expectedErr: "foo.proto: field Foo.bar: invalid oneof index: -1",
+		},
+		"failure_source_code_info_span_too_short": {
+			mutate: func(fd *descriptorpb.FileDescriptorProto) {
+				fd.SourceCodeInfo = &descriptorpb.SourceCodeInfo{
+					Location: []*descriptorpb.SourceCodeInfo_Location{
+						{Path: []int32{4, 0}, Span: []int32{0}},
+					},
+				}
+			},
+			expectedErr: "foo.proto: invalid source code info span: [0]",
+		},
+	}
+	for name, tc := range testCases {
+		expectedPrefix := "success_"
+		if tc.expectedErr != "" {
+			expectedPrefix = "failure_"
+		}
+		assert.Truef(t, strings.HasPrefix(name, expectedPrefix), "expected test name %q to have %q prefix", name, expectedPrefix)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fdProto := proto.CloneOf(baseFileDescProto)
+			tc.mutate(fdProto)
+
+			resolver := protocompile.ResolverFunc(func(s string) (protocompile.SearchResult, error) {
+				switch s {
+				case "foo.proto":
+					return protocompile.SearchResult{Proto: fdProto}, nil
+				case "bar.proto":
+					return protocompile.SearchResult{Source: strings.NewReader(`syntax = "proto2"; message Bar {}`)}, nil
+				case "test.proto":
+					return protocompile.SearchResult{Source: strings.NewReader(
+						`syntax = "proto2"; import "foo.proto"; message Test { optional Foo foo = 1; }`)}, nil
+				}
+				return protocompile.SearchResult{}, protoregistry.NotFound
+			})
+			compiler := &protocompile.Compiler{Resolver: resolver}
+			_, err := compiler.Compile(t.Context(), "test.proto")
+			if tc.expectedErr != "" {
+				require.EqualError(t, err, tc.expectedErr)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestSyntheticOneofCollisions(t *testing.T) {
 	t.Parallel()
 	input := map[string]string{

@@ -67,6 +67,10 @@ func Link(parsed parser.Result, dependencies Files, symbols *Symbols, handler *r
 		prefix:               prefix,
 		optionQualifiedNames: map[ast.IdentValueNode]string{},
 	}
+	if err := r.validateIndices(handler); err != nil {
+		return nil, err
+	}
+
 	// First, we create the hierarchy of descendant descriptors.
 	r.createDescendants()
 

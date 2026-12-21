@@ -160,7 +160,12 @@ func DecodePath(path []int32, fdp *descriptorpb.FileDescriptorProto) Path {
 		c.Repeated = true
 		c.Index = int(path[i])
 		if msg != nil {
-			msg = msg.Get(field).List().Get(c.Index).Message()
+			list := msg.Get(field).List()
+			if c.Index < 0 || c.Index >= list.Len() {
+				msg = nil
+				continue
+			}
+			msg = list.Get(c.Index).Message()
 
 			name := msg.Descriptor().Fields().ByName("name")
 			if name == nil || name.Kind() != protoreflect.StringKind {
