@@ -572,6 +572,10 @@ func (n NodeInfo) TrailingComments() Comments {
 // items (like an entire declaration), the full text of all items is returned
 // including any interior whitespace and comments.
 func (n NodeInfo) RawText() string {
+	if n.fileInfo.isDummyFile() {
+		return ""
+	}
+
 	startTok := n.fileInfo.items[n.startIndex]
 	endTok := n.fileInfo.items[n.endIndex]
 	return string(n.fileInfo.data[startTok.offset : endTok.offset+endTok.length])
