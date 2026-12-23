@@ -53,6 +53,16 @@ func TestItems(t *testing.T) {
 	})
 }
 
+func TestNodeInfoNoSource(t *testing.T) {
+	t.Parallel()
+	node := ast.NewNoSourceNode("test.proto")
+	info := node.NodeInfo(node)
+	assert.Equal(t, ast.UnknownPos("test.proto"), info.Start())
+	assert.Equal(t, ast.UnknownPos("test.proto"), info.End())
+	assert.Empty(t, info.LeadingWhitespace())
+	assert.Empty(t, info.RawText())
+}
+
 func testItemsSequence(t *testing.T, path string, data []byte) {
 	filename := filepath.Base(path)
 	root, err := parser.Parse(filename, bytes.NewReader(data), reporter.NewHandler(nil))
