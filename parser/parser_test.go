@@ -1126,3 +1126,49 @@ func TestExportLocalIdentifier(t *testing.T) {
 		require.Equal(t, "local.Message", fields[1].GetTypeName())
 	})
 }
+
+func TestValueNestingDepth(t *testing.T) {
+	t.Parallel()
+	// The outermost aggregate counts as the first level, so a value with
+	// MaxExpressionNestingDepth-1 nested child aggregates is at the limit.
+	nested := func(children int) string {
+		var b strings.Builder
+		b.WriteString("syntax = \"proto3\"; option (my) = { ")
+		for range children {
+			b.WriteString("child { ")
+		}
+		b.WriteString("v: \"x\" ")
+		for range children {
+			b.WriteString("} ")
+		}
+		b.WriteString("};")
+		return b.String()
+	}
+	t.Run("at limit", func(t *testing.T) {
+		t.Parallel()
+		handler := reporter.NewHandler(nil)
+		_, err := Parse("test.proto", strings.NewReader(nested(internal.MaxExpressionNestingDepth-1)), handler)
+		require.NoError(t, err)
+	})
+	t.Run("past limit", func(t *testing.T) {
+		t.Parallel()
+		handler := reporter.NewHandler(nil)
+		_, err := Parse("test.proto", strings.NewReader(nested(internal.MaxExpressionNestingDepth)), handler)
+		require.ErrorContains(t, err, "expression nesting depth must be at most 100")
+	})
+	t.Run("deeply nested list", func(t *testing.T) {
+		t.Parallel()
+		var b strings.Builder
+		b.WriteString("syntax = \"proto3\"; option (my) = { child: [")
+		for range 10000 {
+			b.WriteString("{ child: [")
+		}
+		for range 10000 {
+			b.WriteString("] }")
+		}
+		b.WriteString("] };")
+		handler := reporter.NewHandler(nil)
+		_, err := Parse("test.proto", strings.NewReader(b.String()), handler)
+		require.ErrorContains(t, err, "expression nesting depth must be at most 100")
+	})
+}
