@@ -102,6 +102,7 @@ func Parse(filename string, r io.Reader, handler *reporter.Handler) (*ast.FileNo
 		// or the file was empty; synthesize empty non-nil AST
 		lx.res = ast.NewEmptyFileNode(filename)
 	}
+	validateValueNesting(lx.res, handler)
 	return lx.res, handler.Error()
 }
 

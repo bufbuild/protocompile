@@ -90,6 +90,43 @@ func validateBasic(res *result, handler *reporter.Handler) {
 		})
 }
 
+// validateValueNesting rejects message and array literals nested deeper
+// than internal.MaxExpressionNestingDepth, matching the limit the
+// experimental parser enforces on option expressions. Without it, the
+// linker and options interpreter recurse once per nesting level and build
+// a path string for every level, so a small file with a deeply nested
+// aggregate option value takes quadratic time and memory to compile.
+//
+// The walk uses an explicit stack so that checking a deeply nested file
+// does not itself recurse once per level.
+func validateValueNesting(file *ast.FileNode, handler *reporter.Handler) {
+	type frame struct {
+		node  ast.Node
+		depth int
+	}
+	stack := []frame{{node: file}}
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		depth := f.depth
+		switch f.node.(type) {
+		case *ast.MessageLiteralNode, *ast.ArrayLiteralNode:
+			depth++
+			if depth > internal.MaxExpressionNestingDepth {
+				_ = handler.HandleErrorf(file.NodeInfo(f.node),
+					"expression nesting depth must be at most %d", internal.MaxExpressionNestingDepth)
+				return
+			}
+		}
+		if comp, ok := f.node.(ast.CompositeNode); ok {
+			children := comp.Children()
+			for i := len(children) - 1; i >= 0; i-- {
+				stack = append(stack, frame{node: children[i], depth: depth})
+			}
+		}
+	}
+}
+
 func validateImports(res *result, handler *reporter.Handler) error {
 	fileNode := res.file
 	if fileNode == nil {
