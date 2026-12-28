@@ -520,6 +520,9 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 	var buf bytes.Buffer
 	var escapeError reporter.ErrorWithPos
 	var noMoreErrors bool
+	// Offset of the character being processed, which is where reportErr
+	// attributes the error.
+	var escapeStart int
 	reportErr := func(msg, badEscape string) {
 		if noMoreErrors {
 			return
@@ -537,11 +540,14 @@ func (l *protoLex) readStringLiteral(quote rune) (string, error) {
 		} else {
 			err = errors.New(msg)
 		}
-		// we've now consumed the bad escape and lexer position is after it, so we need
-		// to back up to the beginning of the escape to report the correct position
-		escapeError = l.errWithCurrentPos(err, -len(badEscape))
+		// we've now consumed the bad escape and lexer position is after it, so we
+		// report at the offset where it started. That cannot be derived from
+		// badEscape, whose length does not match the consumed source when the
+		// escape contains bytes that are not valid UTF-8.
+		escapeError = l.errWithCurrentPos(err, escapeStart-l.input.offset())
 	}
 	for {
+		escapeStart = l.input.offset()
 		c, _, err := l.input.readRune()
 		if err != nil {
 			if err == io.EOF {
