@@ -297,6 +297,10 @@ func TestLexerErrors(t *testing.T) {
 			input:       `"foobar\xgfoo"`,
 			expectedErr: "invalid hex escape",
 		},
+		"str_invalid_escape_w_invalid_utf8": {
+			input:       "\"\\\xff\"",
+			expectedErr: "invalid escape sequence",
+		},
 		"str_invalid_short_unicode_escape": {
 			input:       `"foobar\u09gafoo"`,
 			expectedErr: "invalid unicode escape",
@@ -460,6 +464,13 @@ func TestStringLiteralMultipleErrors(t *testing.T) {
 				`test.proto:1:12: invalid hex escape: \X `,
 				`test.proto:1:15: invalid hex escape: \X_`,
 				`test.proto:1:19: octal escape is out range, must be between 0 and 377: \477`,
+			},
+		},
+		"bad_escapes_w_invalid_utf8": {
+			input: "\" \\\xff \\u\xff\xff\xff\xff \"",
+			expectedErrs: []string{
+				"test.proto:1:3: invalid escape sequence: \\\uFFFD",
+				"test.proto:1:6: invalid unicode escape: \\u\uFFFD\uFFFD\uFFFD\uFFFD",
 			},
 		},
 		"bad_unicode_escapes": {
