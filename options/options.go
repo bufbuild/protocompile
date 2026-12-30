@@ -31,6 +31,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -41,10 +42,12 @@ import (
 
 	"github.com/bufbuild/protocompile/ast"
 	"github.com/bufbuild/protocompile/internal"
+	"github.com/bufbuild/protocompile/internal/editions"
 	"github.com/bufbuild/protocompile/internal/messageset"
 	"github.com/bufbuild/protocompile/internal/tags"
 	"github.com/bufbuild/protocompile/linker"
 	"github.com/bufbuild/protocompile/parser"
+	"github.com/bufbuild/protocompile/protoutil"
 	"github.com/bufbuild/protocompile/reporter"
 	"github.com/bufbuild/protocompile/sourceinfo"
 )
@@ -1381,6 +1384,9 @@ func (interp *interpreter) setOptionFieldFromProto(
 		if err != nil {
 			return interp.handleError(err)
 		}
+		if s, ok := v.(string); ok && !utf8.ValidString(s) && requiresUTF8(fld) {
+			return interp.handleErrorf(interp.nodeInfo(node), "%vstring value is not valid UTF-8", mc)
+		}
 		value = protoreflect.ValueOf(v)
 	}
 
@@ -1653,8 +1659,29 @@ func (interp *interpreter) fieldValue(
 		if err != nil {
 			return protoreflect.Value{}, sourceinfo.OptionSourceInfo{}, interp.handleError(err)
 		}
+		if s, ok := v.(string); ok && !utf8.ValidString(s) && requiresUTF8(fld) {
+			return protoreflect.Value{}, sourceinfo.OptionSourceInfo{},
+				interp.handleErrorf(interp.nodeInfo(val), "%vstring value is not valid UTF-8", mc)
+		}
 		return protoreflect.ValueOf(v), newSrcInfo(pathPrefix, nil), nil
 	}
+}
+
+var utf8ValidationField = editions.FeatureSetDescriptor.Fields().ByName("utf8_validation")
+
+// requiresUTF8 reports whether a value stored in fld has to be valid UTF-8.
+// Proto2 string fields are never checked and proto3 ones always are; editions
+// decide with the utf8_validation feature. That is the same rule the runtime
+// applies when it serializes the descriptor that holds the option.
+func requiresUTF8(fld protoreflect.FieldDescriptor) bool {
+	if fld.Kind() != protoreflect.StringKind {
+		return false
+	}
+	val, err := protoutil.ResolveFeature(fld, utf8ValidationField)
+	if err != nil {
+		return false
+	}
+	return descriptorpb.FeatureSet_Utf8Validation(val.Enum()) == descriptorpb.FeatureSet_VERIFY
 }
 
 // enumFieldValue resolves the given AST node val as an enum value descriptor. If the given

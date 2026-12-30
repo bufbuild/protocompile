@@ -634,3 +634,124 @@ func TestInterpretOptionsFeatureLifetimeWarnings(t *testing.T) {
 	sort.Strings(warnings)
 	assert.Equal(t, expectedWarnings, warnings)
 }
+
+func TestOptionStringValuesMustBeUTF8(t *testing.T) {
+	t.Parallel()
+	testCases := []struct {
+		name   string
+		option string
+		expect string
+	}{
+		{
+			name:   "scalar option",
+			option: `option (foo.str) = "\xff";`,
+			expect: `test.proto:15:44: option (foo.str): string value is not valid UTF-8`,
+		},
+		{
+			name:   "message literal field",
+			option: `option (foo.opts) = { s: "\xff" };`,
+			expect: `test.proto:15:50: option (foo.opts): string value is not valid UTF-8`,
+		},
+		{
+			name:   "map key",
+			option: `option (foo.opts) = { m: [{ key: "\xff", value: "v" }] };`,
+			expect: `test.proto:15:58: option (foo.opts): string value is not valid UTF-8`,
+		},
+		{
+			name:   "map value",
+			option: `option (foo.opts) = { m: [{ key: "k", value: "\xff" }] };`,
+			expect: `test.proto:15:70: option (foo.opts): string value is not valid UTF-8`,
+		},
+		{
+			// Only string fields are checked; bytes fields hold arbitrary data.
+			name:   "bytes option",
+			option: `option (foo.byt) = "\xff";`,
+		},
+		{
+			// Proto2 string fields are not validated, which is what protoc does too.
+			name:   "proto2 string option",
+			option: `option (foo.legacy) = "\xff";`,
+		},
+		{
+			name:   "valid string option",
+			option: `option (foo.str) = "\u00e9";`,
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			compiler := &protocompile.Compiler{
+				Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+					Accessor: protocompile.SourceAccessorFromMap(utf8OptionSources(testCase.option)),
+				}),
+			}
+			_, err := compiler.Compile(t.Context(), "test.proto")
+			if testCase.expect == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, testCase.expect)
+		})
+	}
+}
+
+func TestOptionStringValuesMustBeUTF8WithoutAST(t *testing.T) {
+	t.Parallel()
+	// Without an AST, scalar option values are read back out of the uninterpreted
+	// option proto, which is a separate code path. Message literals are not, since
+	// those are parsed from their aggregate value by prototext, which rejects
+	// non-UTF-8 strings itself.
+	sources := utf8OptionSources(`option (foo.str) = "\xff";`)
+	compiler := &protocompile.Compiler{
+		Resolver: protocompile.WithStandardImports(protocompile.ResolverFunc(
+			func(name string) (protocompile.SearchResult, error) {
+				var res protocompile.SearchResult
+				source, ok := sources[name]
+				if !ok {
+					return res, os.ErrNotExist
+				}
+				handler := reporter.NewHandler(nil)
+				fileNode, err := parser.Parse(name, strings.NewReader(source), handler)
+				if err != nil {
+					return res, err
+				}
+				parseResult, err := parser.ResultFromAST(fileNode, true, handler)
+				if err != nil {
+					return res, err
+				}
+				res.Proto = parseResult.FileDescriptorProto()
+				return res, nil
+			},
+		)),
+	}
+	_, err := compiler.Compile(t.Context(), "test.proto")
+	require.EqualError(t, err, `test.proto: option (foo.str): string value is not valid UTF-8`)
+}
+
+func utf8OptionSources(option string) map[string]string {
+	return map[string]string{
+		"opts.proto": `
+			syntax = "proto2";
+			package foo;
+			import "google/protobuf/descriptor.proto";
+			extend google.protobuf.FileOptions {
+			  optional string legacy = 50006;
+			}
+			`,
+		"test.proto": `
+			syntax = "proto3";
+			package foo;
+			import "google/protobuf/descriptor.proto";
+			import "opts.proto";
+			message Opts {
+			  string s = 1;
+			  map<string, string> m = 2;
+			}
+			extend google.protobuf.FileOptions {
+			  string str = 50000;
+			  bytes byt = 50001;
+			  Opts opts = 50002;
+			}
+			` + option,
+	}
+}
