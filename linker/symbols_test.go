@@ -15,7 +15,9 @@
 package linker
 
 import (
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -207,4 +209,43 @@ func parseAndLink(t *testing.T, contents string) Result {
 	linkResult, err := Link(parseResult, depFiles, nil, h)
 	require.NoError(t, err)
 	return linkResult
+}
+
+func TestSymbolsLookupConcurrency(t *testing.T) {
+	t.Parallel()
+
+	var s Symbols
+	h := reporter.NewHandler(nil)
+	span := ast.UnknownSpan("foo.proto")
+	_, err := s.importPackages(span, "foo.bar", h)
+	require.NoError(t, err)
+
+	// Symbols is documented as thread-safe, so queries must be able to run
+	// while another goroutine imports into the same table.
+	started, done := make(chan struct{}), make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		s.Lookup("foo.bar.Foo")
+		close(started)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			s.Lookup("foo.bar.Foo")
+			s.LookupExtension("foo.bar.Foo", 1)
+		}
+	}()
+
+	<-started
+	for i := range 1000 {
+		_, err := s.importPackages(span, protoreflect.FullName("foo.bar.p"+strconv.Itoa(i)), h)
+		require.NoError(t, err)
+		require.NoError(t, s.AddExtension("foo.bar", "foo.bar.Foo", protoreflect.FieldNumber(i+1), span, h))
+	}
+	close(done)
+	wg.Wait()
 }
