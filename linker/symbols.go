@@ -602,6 +602,8 @@ func (s *Symbols) AddExtensionDeclaration(extension, extendee protoreflect.FullN
 func (s *Symbols) Lookup(name protoreflect.FullName) ast.SourceSpan {
 	// note: getPackage never returns nil when exact=false
 	pkgSyms := s.getPackage(name, false)
+	pkgSyms.mu.RLock()
+	defer pkgSyms.mu.RUnlock()
 	if entry, ok := pkgSyms.symbols[name]; ok {
 		return entry.span
 	}
@@ -613,6 +615,8 @@ func (s *Symbols) Lookup(name protoreflect.FullName) ast.SourceSpan {
 func (s *Symbols) LookupExtension(messageName protoreflect.FullName, extensionNumber protoreflect.FieldNumber) ast.SourceSpan {
 	// note: getPackage never returns nil when exact=false
 	pkgSyms := s.getPackage(messageName, false)
+	pkgSyms.mu.RLock()
+	defer pkgSyms.mu.RUnlock()
 	return pkgSyms.exts[extNumber{messageName, extensionNumber}]
 }
 
